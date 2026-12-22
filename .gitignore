@@ -1,0 +1,33 @@
+# ── 构建产物（不进仓库）──
+_local/
+*/_local/
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+
+# ── 安装包（只放本地，GitHub 走 Release）──
+*/安装包/*.exe
+*/安装包/*.zip
+*/安装包/*.msi
+
+# ── 临时 ──
+*.log
+*.tmp
+*.bak
+Thumbs.db
+desktop.ini
+TestResults/
+.env
+.vscode/
+# ── AI 引擎與開發工具輸出（不進倉庫）──
+ai-engine/.venv/
+ai-engine/index_full/
+ai-engine/index_test/
+ai-engine/poc_out/
+__pycache__/
+*.pyc
+tools/ui-audit/out/

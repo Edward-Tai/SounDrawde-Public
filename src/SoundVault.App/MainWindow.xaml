@@ -1,0 +1,2372 @@
+﻿<Window x:Class="SoundVault.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svc="clr-namespace:SoundVault.App.Services"
+        xmlns:controls="clr-namespace:SoundVault.App.Controls"
+          xmlns:services="clr-namespace:SoundVault.App.Services"
+        Title="音匣 SoundVault" Width="1280" Height="800" MinWidth="1040" MinHeight="640"
+        WindowStyle="None" ResizeMode="CanResize" AllowsTransparency="False"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBg}"
+        FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" SnapsToDevicePixels="True"
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        PreviewMouseDown="Window_PreviewMouseDown"
+        PreviewKeyDown="Window_KeyDown" Focusable="True">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+
+        <!-- 图标按钮 -->
+        <Style x:Key="IconBtn" TargetType="Button" BasedOn="{StaticResource BtnIcon}">
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontCardMeta}"/>
+            <Setter Property="Focusable" Value="False"/>
+        </Style>
+
+        <!-- v1.0.4：右栏页签（Studio One 式）
+             选中项：上/左/右三条边描出来、底下不封口；未选中：光文字。
+             悬停只让文字变亮 —— 之前用圆角底色，会和选中项的边框并排成"重线"，所以不用底色。 -->
+        <Style x:Key="DetailTabButton" TargetType="Button" BasedOn="{StaticResource BtnText}">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="FontWeight" Value="400"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+        </Style>
+
+        <!-- 关闭按钮：图标档 + 悬停危险色底色（B2：模板复用 Btn.Base，不再自带模板） -->
+        <Style x:Key="CloseBtn" TargetType="Button" BasedOn="{StaticResource IconBtn}">
+            <Setter Property="MinWidth" Value="26"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+                    <Setter Property="Background" Value="{DynamicResource Danger}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+
+        <!-- 左栏列表项（支援搜尋命中資料夾色塊，選取＋命中時疊加暖琥珀／翡翠細描邊） -->
+        <Style x:Key="SideItem" TargetType="ListBoxItem" BasedOn="{StaticResource List.Row}">
+            <Setter Property="Height" Value="{DynamicResource SidebarRowHeight}"/>
+            <Setter Property="Margin" Value="{DynamicResource SidebarRowMargin}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="bd" Height="{TemplateBinding Height}" Padding="{TemplateBinding Padding}"
+                                    CornerRadius="{DynamicResource R6}" Background="Transparent"
+                                    BorderBrush="Transparent" BorderThickness="1">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                            <Border x:Name="dropTop" Height="2" VerticalAlignment="Top"
+                                    Background="{DynamicResource Accent}" IsHitTestVisible="False" Visibility="Collapsed"/>
+                            <Border x:Name="dropBottom" Height="2" VerticalAlignment="Bottom"
+                                    Background="{DynamicResource Accent}" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBg}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding HasSearchHit, FallbackValue=False}" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource SearchHitBg}"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasSearchHit, FallbackValue=False}" Value="True"/>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource SearchHitHoverBg}"/>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                            </Trigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding HasSearchHit, FallbackValue=False}" Value="True"/>
+                                    <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource SearchHitBorder}"/>
+                            </MultiDataTrigger>
+                            <DataTrigger Binding="{Binding DropHint, FallbackValue=0}" Value="1">
+                                <Setter TargetName="dropTop" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DropHint, FallbackValue=0}" Value="2">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DropHint, FallbackValue=0}" Value="3">
+                                <Setter TargetName="dropBottom" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 面包屑的一段（可点回上层） -->
+        <Style x:Key="CrumbBtn" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource HoverBg}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 文件夹行（库 / 子文件夹 共用一个模板，层级靠 IndentMargin 缩进） -->
+        <DataTemplate x:Key="FolderRowTpl">
+            <Grid Margin="{Binding IndentMargin}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <!-- 展开/收起三角：整格都可点，点了只折叠/展开，不切换视图 -->
+                <Border Grid.Column="0" Background="Transparent" Cursor="Hand"
+                        ToolTip="展开 / 收起" MouseLeftButtonDown="Chevron_Click">
+                    <TextBlock Text="{Binding ChevronGlyph}" FontFamily="Segoe MDL2 Assets"
+                               FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                </Border>
+                <!-- 圆点只留给库节点：子文件夹有缩进和三角就够了，再加灰点是一片噪点 -->
+                <Border x:Name="dot" Grid.Column="1" Width="6" Height="6" CornerRadius="{DynamicResource R2}" VerticalAlignment="Center"
+                             Background="{Binding SidebarDotBrush}"/>
+                <TextBlock x:Name="allFilesIcon" Grid.Column="1" Text="&#xE8F1;" FontFamily="Segoe MDL2 Assets"
+                           FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource Accent}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <TextBlock x:Name="nameText" Grid.Column="2" Text="{Binding Name}" Foreground="{DynamicResource TextSecondary}"
+                           FontSize="{DynamicResource FontSide}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="3" Text="{Binding CountText}" Foreground="{DynamicResource TextTertiary}"
+                           FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                <!-- 库管理入口：库节点才有，点了弹菜单（重命名 / 重新扫描 / 移除） -->
+                <Border x:Name="libMenuBtn" Grid.Column="4" Width="18" Height="16" CornerRadius="{DynamicResource R6}"
+                        Background="Transparent" Cursor="Hand" Visibility="Collapsed"
+                        ToolTip="库管理：重命名 / 重新扫描 / 移除"
+                        MouseLeftButtonDown="LibraryMenu_Click">
+                    <TextBlock Text="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                               Foreground="{DynamicResource TextTertiary}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsAllFiles}" Value="True">
+                    <Setter TargetName="dot" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="allFilesIcon" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="libMenuBtn" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="nameText" Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                    <Setter TargetName="nameText" Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsLibrary}" Value="True">
+                    <!-- 库是根：强调色圆点 + 稍微加粗，跟下面一层层文件夹拉开层次 -->
+                    <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="libMenuBtn" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="nameText" Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+                    <Setter TargetName="nameText" Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 子文件夹卡片 -->
+        <DataTemplate x:Key="FolderCardTpl">
+            <Border Height="{DynamicResource FolderCardHeight}" Margin="4" HorizontalAlignment="Stretch" CornerRadius="{DynamicResource R4}" Padding="8,0" Cursor="Hand"
+                    BorderThickness="1" MouseLeftButtonDown="FolderCard_Click">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource CardHover}"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="9" Height="9" CornerRadius="{DynamicResource R2}" VerticalAlignment="Center"
+                            Background="{Binding ThumbBrush}"/>
+                    <TextBlock Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Text="{Binding Name}" Foreground="{DynamicResource TextPrimary}"
+                               FontSize="{DynamicResource FontCard}" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+                <!-- 标签页的一行：名字 + 数量 + 改名/删除（v0.8） -->
+        <DataTemplate x:Key="TagRowTpl">
+            <Border Height="46" Margin="0,4,0,0" CornerRadius="{DynamicResource R10}" Padding="8,0" BorderThickness="1"
+                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource PanelBorder}"
+                    Cursor="Hand" MouseLeftButtonDown="TagPageRow_Click">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontCard}" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Accent}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="{DynamicResource FontSide}" Margin="8,0,0,0"
+                               VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}"/>
+
+                    <Button Click="TagRename_Click" Margin="0,0,8,0" AutomationProperties.Name="标签改名" Style="{StaticResource DialogGhostBtn}" Content="改名"/>
+
+                    <Button Click="TagDelete_Click" AutomationProperties.Name="标签删除" Style="{StaticResource DialogGhostBtn}" Content="删除"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <!-- 音效卡片 -->
+    <!-- 详情栏里的标签芯片：点 × 移除（v1.0.3.2） -->
+        <!-- ===== v1.0.4.3：SuperTag 风格的标签面板 ===== -->
+
+        <Style x:Key="TagModeBtn" TargetType="Border">
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="on">
+                    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="TagSwatchTpl">
+            <Border Width="20" Height="20" CornerRadius="{DynamicResource R6}" Margin="0,0,8,0" Cursor="Hand"
+                    Background="{Binding Brush}" MouseLeftButtonDown="TagPalette_Click"
+                    MouseRightButtonDown="TagSwatch_RightClick"
+                    ToolTip="{Binding Cn}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderThickness" Value="0"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding Picked}" Value="True">
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TagPillTpl">
+            <Border Margin="0,0,8,0" Padding="8,4" CornerRadius="{DynamicResource R10}" Cursor="Hand"
+                    Background="{Binding Brush}" BorderThickness="1"
+                    BorderBrush="{Binding Outline}" Opacity="{Binding Opacity}"
+                    ToolTip="{Binding Tip}"
+                    PreviewMouseLeftButtonDown="TagPill_PreviewDown"
+                    MouseMove="TagPill_MouseMove"
+                    MouseLeftButtonUp="TagPill_MouseUp"
+                    MouseRightButtonDown="TagPill_RightClick">
+                <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontDetailSmall}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource OnPill}"/>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TagGroupTpl">
+            <!-- v1.0.4.3：整个分组（标题行 + 里面的标签）外面套一个圆角框，像"一盒"药丸 -->
+            <Border Margin="0,0,0,8" Padding="8"
+                    CornerRadius="{DynamicResource R12}"
+                    Background="Transparent"
+                    BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Background="Transparent"
+                                AllowDrop="True" DragOver="TagGroup_DragOver" Drop="TagGroup_Drop"
+                                PreviewMouseLeftButtonDown="TagGroup_PreviewDown" MouseMove="TagGroup_MouseMove"
+                                MouseRightButtonDown="TagGroup_RightClick"
+                                ToolTip="右键分组：重命名 / 删除；拖住分组标题可以调顺序">
+                        <Border Width="16" Height="16" Background="Transparent" Cursor="Hand"
+                                MouseLeftButtonDown="TagGroupChevron_Click">
+                            <TextBlock Text="{Binding Chevron}" FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+                        </Border>
+                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontDetailSmall}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+                        <Border Width="18" Height="18" Margin="8,0,0,0" CornerRadius="{DynamicResource R6}"
+                                Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                BorderThickness="1" Cursor="Hand" ToolTip="在这个分组里新建标签"
+                                MouseLeftButtonDown="TagAdd_Click">
+                            <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+                        </Border>
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Tags}" ItemTemplate="{StaticResource TagPillTpl}"
+                                  Margin="0,8,0,0" Visibility="{Binding ContentVisibility}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+
+    <ItemsPanelTemplate x:Key="AssetGridPanelTpl">
+        <controls:VirtualizingWrapPanel CellWidth="214" CellHeight="{DynamicResource CardCellHeight}"/>
+    </ItemsPanelTemplate>
+    <!-- list view: plain vertical virtualizing panel, row width always equals list width -->
+    <ItemsPanelTemplate x:Key="AssetListPanelTpl">
+        <VirtualizingStackPanel/>
+    </ItemsPanelTemplate>
+    <!-- 列表视图的一行（v1.0.3.3）：照声仓的扁平行 —— 播放圆钮 / 名称两行 / 波形 / 时长 / 格式 / 评分 / 收藏 -->
+    <DataTemplate x:Key="FavRowTpl">
+    <!-- v1.0.4：收藏行 —— 抄 FolderRowTpl 的网格（14/16/*/Auto/Auto）、同字号、同缩进 -->
+    <Grid Margin="{Binding IndentMargin}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="Transparent" Cursor="Hand" ToolTip="展开 / 收起" Tag="NoDrag"
+                MouseLeftButtonDown="FavChevron_Click">
+            <TextBlock Text="{Binding ChevronGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+        </Border>
+        <Grid Grid.Column="1">
+            <Border Width="6" Height="6" CornerRadius="{DynamicResource R2}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Background="{Binding DotBrush}" Visibility="{Binding DotVisibility}"/>
+            <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{Binding IconBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                       Visibility="{Binding IconVisibility}"/>
+        </Grid>
+        <TextBlock Grid.Column="2" Text="{Binding Name}" Foreground="{DynamicResource TextSecondary}"
+                   FontSize="{DynamicResource FontSide}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="3" Text="{Binding CountText}" Foreground="{DynamicResource TextTertiary}"
+                   FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+        <Border Grid.Column="4" Width="18" Height="16" CornerRadius="{DynamicResource R6}" Background="Transparent"
+                Cursor="Hand" Visibility="{Binding MenuVisibility}" ToolTip="收藏夹管理：颜色 / 重命名 / 删除" Tag="NoDrag"
+                MouseLeftButtonDown="FavFolderMenu_Click">
+            <TextBlock Text="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{DynamicResource TextTertiary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+</DataTemplate>
+<!-- v1.0.4.3：UCS 行 —— 和群组行同一套网格，一级带三角、二级缩进 -->
+<DataTemplate x:Key="UcsRowTpl">
+    <!-- 和目录 / 收藏 / 群组同一套网格：14 三角 + 12 圆点位 + 名称 + 计数 -->
+    <Grid Margin="{Binding IndentMargin}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="Transparent" Cursor="Hand" ToolTip="展开 / 收起"
+                MouseLeftButtonDown="UcsChevron_Click">
+            <TextBlock Text="{Binding ChevronGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+        </Border>
+        <!-- UCS 不分库 / 文件夹，这一列留空，只为和另外三个页签对齐 -->
+        <Border Grid.Column="1"/>
+        <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{DynamicResource TextSecondary}"
+                   FontSize="{DynamicResource FontSide}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="3" Text="{Binding CountText}" Foreground="{DynamicResource TextTertiary}"
+                   FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+    </Grid>
+</DataTemplate>
+
+<DataTemplate x:Key="GroupRowTpl">
+    <!-- 群组行与放入群组的资料夹行：群组用主文字色 + 半粗体 + 色点，资料夹用次文字色 + 资料夹图示 -->
+    <Grid Margin="{Binding IndentMargin}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="14"/>
+            <ColumnDefinition Width="16"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="Transparent" Cursor="Hand" ToolTip="展开 / 收起" Tag="NoDrag"
+                MouseLeftButtonDown="GroupChevron_Click">
+            <TextBlock Text="{Binding ChevronGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+        </Border>
+        <Grid Grid.Column="1">
+            <Border x:Name="groupDot" Width="6" Height="6" CornerRadius="{DynamicResource R2}" VerticalAlignment="Center"
+                    HorizontalAlignment="Center" Background="{Binding DotBrush}"/>
+            <TextBlock x:Name="folderIcon" Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{Binding FolderIconBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                       Visibility="Collapsed"/>
+        </Grid>
+        <TextBlock x:Name="nameText" Grid.Column="2" Text="{Binding Name}" Foreground="{DynamicResource TextPrimary}"
+                   FontWeight="SemiBold" FontSize="{DynamicResource FontSide}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="3" Text="{Binding CountText}" Foreground="{DynamicResource TextTertiary}"
+                   FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+        <Border x:Name="moreBtn" Grid.Column="4" Width="18" Height="16" CornerRadius="{DynamicResource R6}" Background="Transparent"
+                Cursor="Hand" ToolTip="群组管理：新建子群组 / 颜色 / 重命名 / 删除" Tag="NoDrag"
+                MouseLeftButtonDown="CollectionMore_Click">
+            <TextBlock Text="&#xE712;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                       Foreground="{DynamicResource TextTertiary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+    <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsFolder}" Value="True">
+            <Setter TargetName="groupDot" Property="Visibility" Value="Collapsed"/>
+            <Setter TargetName="folderIcon" Property="Visibility" Value="Visible"/>
+            <Setter TargetName="nameText" Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter TargetName="nameText" Property="FontWeight" Value="Normal"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsSubFolder}" Value="True">
+            <Setter TargetName="moreBtn" Property="Visibility" Value="Collapsed"/>
+        </DataTrigger>
+    </DataTemplate.Triggers>
+</DataTemplate>
+<DataTemplate x:Key="AssetRowTpl">
+        <Border MinHeight="{DynamicResource RowHeight}" Margin="{DynamicResource ListRowMargin}" Padding="0" CornerRadius="{DynamicResource R7}" Cursor="Hand"
+                Opacity="{Binding CardOpacity}"
+                MouseRightButtonDown="AssetCard_RightClick"
+                MouseLeftButtonDown="AssetCard_Click" MouseLeftButtonUp="Card_MouseUp"
+                MouseMove="Card_MouseMove" MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource HoverBg}"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <controls:AssetColumnRow/>
+        </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="AssetCardTpl">
+            <Border Height="{DynamicResource CardHeight}" Margin="8" HorizontalAlignment="Stretch" CornerRadius="{DynamicResource R12}" Padding="8"
+                    Opacity="{Binding CardOpacity}"
+                    BorderThickness="1" Cursor="Hand"
+                    MouseRightButtonDown="AssetCard_RightClick"
+                    MouseLeftButtonDown="AssetCard_Click" MouseLeftButtonUp="Card_MouseUp"
+                    MouseMove="Card_MouseMove" MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource CardHover}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                <!-- 选中再加粗一圈：1px 描边在浅色下不够醒目 -->
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="52"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="playDot" Width="4" Height="4" CornerRadius="{DynamicResource R2}" Margin="0,0,8,0"
+                                VerticalAlignment="Center" Background="{DynamicResource Accent}" Visibility="Collapsed"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Index}" Foreground="{DynamicResource TextTertiary}"
+                                   FontSize="{DynamicResource FontCardMeta}" FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="pinMark" Grid.Column="2" Text="固定" FontSize="{DynamicResource FontCardMeta}" Margin="0,0,8,0"
+                                   Visibility="Collapsed" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                                <!-- 评分：5 颗星直接点（点第 N 颗 = N 星，再点同一颗 = 清零），不用键盘 -->
+                        <controls:StarRating Grid.Column="3" x:Name="stars" VerticalAlignment="Center" Margin="0,0,8,0"
+                                             Value="{Binding Rating}"
+                                             FilledBrush="{DynamicResource Accent}"
+                                             EmptyBrush="{DynamicResource TextSecondary}"
+                                             StarClicked="Star_Click"
+                                             AutomationProperties.Name="评分"/>
+
+                                                  <!-- v1.0.4：卡片上的爱心去掉了，收藏改走右键菜单 -->
+                    </Grid>
+
+                    <Border Grid.Row="1" Margin="0,8,0,0" CornerRadius="{DynamicResource R7}" Background="{DynamicResource WavePlate}"
+                            ClipToBounds="True" Cursor="Hand" MouseLeftButtonDown="Wave_Seek"
+                            MouseLeftButtonUp="Wave_MouseUp" LostMouseCapture="Wave_LostCapture"
+                            MouseMove="Wave_MouseMove" MouseLeave="Wave_MouseLeave">
+                        <Grid>
+                            <controls:WaveformView WaveDataSource="{Binding Wave}" WaveBrush="{DynamicResource Wave}"
+                                               PlayheadFraction="{Binding Playhead}"
+                                               CursorFraction="{Binding CursorPos}"
+                                               PlayedBrush="{DynamicResource Accent}"
+                                               PlayheadBrush="{DynamicResource Playhead}"/>
+                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                                    CornerRadius="{DynamicResource R6}" Padding="8,4" Background="{DynamicResource WarnBg}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="{Binding MissingBadge}" FontSize="{DynamicResource FontCardMeta}" FontWeight="Bold" Foreground="{DynamicResource OnWarn}"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Grid.Row="2" Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimary}"
+                               FontSize="{DynamicResource FontCard}" FontWeight="{DynamicResource AssetNameFontWeight}"
+                               Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Row="3" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource TextTertiary}"
+                                   FontSize="{DynamicResource FontCardMeta}" TextTrimming="CharacterEllipsis"/>
+                        <!-- v1.0.4.3：UCS 分类单独一行，省得和时长挤在一起被截断 -->
+                        <TextBlock Text="{Binding UcsBadgeText}" Foreground="{DynamicResource Accent}"
+                                   FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasUcsBadgeText}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding AiTagText}" Foreground="{DynamicResource Accent}" Opacity="0.72"
+                                   FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasAiTagText}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="可能相关" FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextTertiary}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasRelatedBadge}" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+
+                    <!-- 标签行本身就是入口：做成一个看得见的小按钮，没有标签时显示「＋ 标签」 -->
+                    <Border Grid.Row="4" Background="{DynamicResource HoverBg}" BorderBrush="{DynamicResource PanelBorder}"
+                            BorderThickness="1" CornerRadius="{DynamicResource R6}" Padding="8,4" Margin="0,4,0,0"
+                            HorizontalAlignment="Left" Cursor="Hand"
+                            ToolTip="点这里给这个音效加 / 改标签"
+                            MouseLeftButtonDown="TagLine_Click">
+                        <TextBlock Text="{Binding TagDisplay}" FontSize="{DynamicResource FontCardMeta}" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTags}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Border>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                    <Setter TargetName="playDot" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter TargetName="pinMark" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+
+</DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 主题化滚动条：深色下不再是刺眼的白条 -->
+
+                <!-- 可点击胶囊：普通态 / 打开态各一套样式，悬浮由触发器换底色 -->
+        <Style x:Key="ClickPill" TargetType="Border" BasedOn="{StaticResource Pill}">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Background" Value="{DynamicResource PanelBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource PillHoverBg}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 效果台药丸：只改配色；尺寸 / 内边距 / 圆角 / 字号全部继承 Pill 与 Pill.Text -->
+        <Style x:Key="FxPill" TargetType="Border" BasedOn="{StaticResource Pill}">
+            <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource CardHover}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 等分按钮行专用：胶囊横向撑满所在列，配合 Grid 的 * 列实现"一行 N 个各占 1/N" -->
+        <Style x:Key="FxPillFill" TargetType="Border" BasedOn="{StaticResource FxPill}">
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+
+        <Style x:Key="FxPillText" TargetType="TextBlock" BasedOn="{StaticResource Pill.Text}">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        </Style>
+        <Style x:Key="ClickPillOn" TargetType="Border" BasedOn="{StaticResource ClickPill}">
+            <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentSoftHover}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 与主题统一的 tooltip（系统默认是白底方角） -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource MenuBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="{DynamicResource R8}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.92"/></Trigger>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.72"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.28"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    </ControlTemplate.Triggers>
+</ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FlatText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style TargetType="ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource MenuBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource PanelBorder}"
+                                BorderThickness="1" CornerRadius="{DynamicResource R10}" Padding="4" SnapsToDevicePixels="True">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.92"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.28"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    </ControlTemplate.Triggers>
+</ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 菜单分隔线：撑满整行，左右各留 8px（菜单内部按 SeparatorStyleKey 查找样式） -->
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Margin="8" Background="{DynamicResource Divider}"/>
+                        <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.92"/></Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.28"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+    </ControlTemplate.Triggers>
+</ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="bd" Background="Transparent" CornerRadius="{DynamicResource R6}" Padding="{TemplateBinding Padding}" Margin="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="check" Text="✓" FontSize="{DynamicResource FontSide}" Visibility="Collapsed"
+                                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="arrow" Grid.Column="2" Text="›" FontSize="{DynamicResource FontSide}" Margin="8,0,0,0"
+                                               Visibility="Collapsed" IsHitTestVisible="False"
+                                               Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 子菜单：以前模板里没有这段，所以「评分 / 标签 / 加入到群组」点了没反应（v0.41 修） -->
+                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsSubmenuOpen}"
+                                   Placement="Right" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                                   PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                   HorizontalOffset="-2" VerticalOffset="-8">
+                                <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource PanelBorder}"
+                                        BorderThickness="1" CornerRadius="{DynamicResource R8}" Padding="4" Margin="8">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.5" Color="Black"/>
+                                    </Border.Effect>
+                                    <!-- v1.0.4.3：UCS 一级分类有 82 项，子菜单必须能滚，否则底下那截点不到 -->
+                                    <ScrollViewer MaxHeight="460" VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="arrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="check" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="0.92"/></Trigger>
+</ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- 雙欄對照（CLAP2 / GLAP）長方形結果卡：置於 ClickPill 之後避免 StaticResource 向前參考異常 -->
+        <DataTemplate x:Key="DualAiCardTpl">
+            <Border Margin="0,0,0,8" CornerRadius="{DynamicResource R10}" Padding="8"
+                    Opacity="{Binding CardOpacity}" BorderThickness="1" Cursor="Hand"
+                    ToolTip="{Binding ToolTipText}"
+                    MouseRightButtonDown="AssetCard_RightClick"
+                    MouseLeftButtonDown="AssetCard_Click" MouseLeftButtonUp="Card_MouseUp"
+                    MouseMove="Card_MouseMove" MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource CardBg}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource CardHover}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 上排：檔名/路徑/最佳段（左）｜分數明細 + 快捷鈕（右） -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Top">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimary}"
+                                           FontSize="{DynamicResource FontCard}" FontWeight="{DynamicResource AssetNameFontWeight}"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                                <Border CornerRadius="{DynamicResource R4}" Padding="8,4" Margin="8,0,0,0"
+                                        Background="{DynamicResource AccentSoft}" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAiBestClipText}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding AiBestClipText}" Foreground="{DynamicResource Accent}"
+                                               FontSize="{DynamicResource FontCardMeta}" FontFamily="Cascadia Mono, Consolas"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding AiRelPathText}" Foreground="{DynamicResource TextTertiary}"
+                                       FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,0">
+                            <!-- 分數明細：總分 + (向量分) + 關鍵字加分 -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock Text="{Binding AiScoreText}" Foreground="{DynamicResource Accent}"
+                                           FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                                           FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding AiVecScoreText}" Foreground="{DynamicResource TextSecondary}"
+                                           FontSize="{DynamicResource FontCardMeta}" Margin="4,0,0,0"
+                                           FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding AiKwBoostText}" Foreground="{DynamicResource Accent}"
+                                           FontSize="{DynamicResource FontCardMeta}" Margin="4,0,0,0"
+                                           FontFamily="Cascadia Mono, Consolas" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasAiKwBoostText}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+
+                            <!-- 快捷鈕：收藏 / 定位 / 找相似 -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                <Border Style="{StaticResource ClickPill}" Padding="8,4" Margin="0,0,8,0"
+                                        ToolTip="收藏 / 取消收藏" MouseLeftButtonDown="DualCardFav_Click">
+                                    <TextBlock FontSize="{DynamicResource FontCardMeta}">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="收藏"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                                        <Setter Property="Text" Value="已收藏"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                                <Border Style="{StaticResource ClickPill}" Padding="8,4" Margin="0,0,8,0"
+                                        ToolTip="在新分页中定位所在文件夹" MouseLeftButtonDown="DualCardLocate_Click">
+                                    <TextBlock Text="定位" FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                                </Border>
+                                <Border Style="{StaticResource ClickPill}" Padding="8,4"
+                                        ToolTip="以此音效 / 最佳段找相似（开新分页）" MouseLeftButtonDown="DualCardSimilar_Click">
+                                    <TextBlock Text="找相似" FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource Accent}"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 下排：內嵌橫向波形條 + 右側時長 -->
+                    <Grid Grid.Row="1" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Height="32" CornerRadius="{DynamicResource R7}" Background="{DynamicResource WavePlate}"
+                                ClipToBounds="True" Cursor="Hand"
+                                MouseLeftButtonDown="Wave_Seek" MouseLeftButtonUp="Wave_MouseUp"
+                                LostMouseCapture="Wave_LostCapture" MouseMove="Wave_MouseMove" MouseLeave="Wave_MouseLeave">
+                            <controls:WaveformView WaveDataSource="{Binding Wave}" WaveBrush="{DynamicResource Wave}"
+                                                   PlayheadFraction="{Binding Playhead}"
+                                                   CursorFraction="{Binding CursorPos}"
+                                                   PlayedBrush="{DynamicResource Accent}"
+                                                   PlayheadBrush="{DynamicResource Playhead}"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding DurationTableText}" Margin="8,0,0,0"
+                                   VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas"
+                                   FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}"/>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+
+        <Grid x:Name="ContentRoot">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="38"/>
+                <RowDefinition Height="54"/>
+                <RowDefinition Height="*" MinHeight="160"/>
+                <RowDefinition Height="6"/>
+                <RowDefinition x:Name="PlayerRowDef" Height="132" MinHeight="116" MaxHeight="360"/>
+            </Grid.RowDefinitions>
+
+            <!-- ① 标题栏 -->
+            <Grid Grid.Row="0" MouseLeftButtonDown="TitleBar_MouseDown" MouseMove="TitleBar_MouseMove"
+                  MouseLeftButtonUp="TitleBar_MouseUp" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <!-- v1.0.4：左栏折叠（Ctrl+B 同效） -->
+                    <Button x:Name="SidebarToggleBtn" Style="{StaticResource IconBtn}" Content="&#xE700;"
+                            Click="SidebarToggle_Click" Margin="0,0,8,0"
+                            ToolTip="收起左栏（Ctrl+B）"/>
+                      <Image Width="18" Height="18" Stretch="Uniform" Source="/Assets/logo-256.png"
+                             RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+                    <TextBlock Text="音匣" FontWeight="SemiBold" FontSize="{DynamicResource FontCard}" Margin="8,0,0,0"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    <!-- v1.0.4：去掉标题栏的库名标签（面包屑里已经有完整库名，这里重复且占地方） -->
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button x:Name="PinBtn" Style="{StaticResource IconBtn}" Content="&#xE840;" Click="PinBtn_Click"
+                            ToolTip="窗口置顶：开着时音匣盖在别的软件上面，方便往 DAW 里拖"/>
+                    <Button x:Name="SettingsBtn" Style="{StaticResource IconBtn}" Content="&#xE713;" ToolTip="设置" Click="SettingsBtn_Click"/>
+                    <Button Style="{StaticResource IconBtn}" Content="&#xE921;" Click="MinBtn_Click" ToolTip="最小化"/>
+                    <Button Style="{StaticResource IconBtn}" Content="&#xE922;" Click="MaxBtn_Click" ToolTip="最大化"/>
+                    <Button Style="{StaticResource CloseBtn}" Content="&#xE8BB;" Click="CloseBtn_Click" ToolTip="关闭"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ② 工具栏 -->
+            <Grid Grid.Row="1" Margin="8,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Button x:Name="NavBackBtn" Style="{StaticResource IconBtn}"
+                            Content="&#xE72B;" Click="NavBack_Click" IsEnabled="False"
+                            Margin="0,0,8,0"
+                            ToolTip="上一页：回到上一个文件夹（Alt+← / 鼠标下侧键）"/>
+                    <Button x:Name="NavForwardBtn" Style="{StaticResource IconBtn}"
+                            Content="&#xE72A;" Click="NavForward_Click" IsEnabled="False"
+                            Margin="0,0,8,0"
+                            ToolTip="下一页：前进到下一个文件夹（Alt+→ / 鼠标上侧键）"/>
+        <Border Width="300" Height="32" CornerRadius="{DynamicResource R9}" Background="{DynamicResource SearchBg}"
+                        BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
+                        ToolTip="打字搜名字 / 拼音首字母；也支持过滤语法：&#x0A;#标签 · star:&gt;=4 · dur:&lt;2s · sr:&gt;48k · ch:2 · type:wav">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}" Margin="8,0,0,0"
+                                   Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                        <Grid Grid.Column="1">
+                            <TextBlock x:Name="SearchHint" Text="搜索音效、标签、拼音首字母…（~按意思找）" Margin="8,0,0,0"
+                                       Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource FontCard}"
+                                       VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBox x:Name="SearchBox" Margin="8,0" Background="Transparent" BorderThickness="0"
+                                     Foreground="{DynamicResource TextPrimary}" FontSize="{DynamicResource FontCard}"
+                                     VerticalContentAlignment="Center" CaretBrush="{DynamicResource Accent}"
+                                     TextChanged="SearchBox_TextChanged"
+                                     PreviewMouseDown="SearchBox_PreviewMouseDown"
+                                     PreviewKeyDown="SearchBox_PreviewKeyDown"
+                                     PreviewKeyUp="SearchBox_PreviewKeyUp"/>
+                            <!-- 清空：有内容时才出现 -->
+                            <!-- 右侧两个小按钮：清空（有内容才出现）+ 语法帮助 -->
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Margin="0,0,8,0">
+                                <Border x:Name="ClearSearchBtn" Width="20" Height="20" CornerRadius="{DynamicResource R10}" Margin="0,0,8,0"
+                                        Cursor="Hand" Background="{DynamicResource HoverBg}" Visibility="Collapsed"
+                                        ToolTip="清空搜索"
+                                        MouseLeftButtonDown="ClearSearch_Click">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource TextTertiary}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <Border x:Name="SearchHelpBtn" Width="20" Height="20" CornerRadius="{DynamicResource R10}"
+                                        Cursor="Hand" Background="{DynamicResource HoverBg}"
+                                        ToolTip="搜索语法怎么用"
+                                        MouseLeftButtonDown="SearchHelp_Click">
+                                    <TextBlock Text="?" FontSize="{DynamicResource FontSide}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextTertiary}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+                    <Border x:Name="AiModePill" Style="{StaticResource ClickPill}" Height="32" Margin="8,0,0,0"
+                            ToolTip="切换 AI 白话搜音模式（点亮后直接打字按回车即可按语义搜音）"
+                            MouseLeftButtonDown="AiModePill_Click">
+                        <TextBlock x:Name="AiModeText" Text="AI 白话" Style="{StaticResource FlatText}"
+                                   FontSize="{DynamicResource FontSide}"/>
+                    </Border>
+
+                    <!-- 點選或拖放外部音檔搜相似 -->
+                    <Grid x:Name="ExternalSimilarBtn" Height="32" Margin="8,0,0,0" Cursor="Hand" AllowDrop="True"
+                          Background="Transparent"
+                          ToolTip="点选或拖放外部音档搜相似（支持 WAV / MP3 / FLAC / OGG 等）"
+                          MouseLeftButtonDown="ExternalSimilarBtn_Click"
+                          DragOver="ExternalSimilarBtn_DragOver"
+                          DragLeave="ExternalSimilarBtn_DragLeave"
+                          Drop="ExternalSimilarBtn_Drop">
+                        <Border CornerRadius="{DynamicResource R9}" Background="{DynamicResource SearchBg}"/>
+                        <Rectangle x:Name="ExternalSimilarDash" Stroke="{DynamicResource AccentBorder}" StrokeThickness="1"
+                                   StrokeDashArray="4 3" RadiusX="8" RadiusY="8" Fill="Transparent" IsHitTestVisible="False"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
+                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                       Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ExternalSimilarText" Text="点选或拖放外部音档搜相似" Margin="8,0,0,0"
+                                       FontSize="{DynamicResource FontSide}" Foreground="{DynamicResource TextPrimary}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- v1.0.4：常用搜索词那一排（转场/冲击/…/＋）已去掉，这里只留隐藏占位给旧代码引用 -->
+                    <ItemsControl x:Name="QuickTermsBar" Visibility="Collapsed"/>
+                </StackPanel>
+
+                <!-- 面包屑：内容由代码按层级生成（根目录只有库名，子文件夹逐级追加，每段可点回上层） -->
+                <StackPanel x:Name="CrumbBar" Grid.Column="1" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="8,0,0,0"/>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border x:Name="ViewPill" Style="{StaticResource ClickPill}" Margin="0,0,8,0"
+                        ToolTip="切换卡片 / 列表" MouseLeftButtonDown="View_Click">
+                    <TextBlock x:Name="ViewText" Text="&#xE8A9;" FontFamily="Segoe MDL2 Assets"
+                               FontSize="{DynamicResource FontSide}" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
+                </Border>
+                    <Border x:Name="SortPill" Style="{StaticResource ClickPill}" Margin="0,0,8,0"
+                            ToolTip="排序：点击选择字段与升/降序"
+                            MouseLeftButtonDown="Sort_Click">
+                        <TextBlock x:Name="SortText" Text="名称 ↑" Style="{StaticResource FlatText}"/>
+                    </Border>
+                    <Border x:Name="RelevanceSortPill" Style="{StaticResource ClickPill}" Margin="0,0,8,0"
+                            Visibility="Collapsed"
+                            ToolTip="按符合度排序：开（搜索结果优先按精确命中程度排序，再按所选字段排序）"
+                            MouseLeftButtonDown="RelevanceSortPill_Click">
+                        <TextBlock x:Name="RelevanceSortText" Text="按符合度排序" Style="{StaticResource FlatText}"/>
+                    </Border>
+                    <Border x:Name="SaveSearchPill" Visibility="Collapsed" MouseLeftButtonDown="SaveSearch_Click"/>
+                    <Border x:Name="DepthPill" Style="{StaticResource ClickPill}"
+                            ToolTip="包含子文件夹里的音效"
+                            MouseLeftButtonDown="Depth_Click">
+                        <TextBlock x:Name="DepthText" Text="深度：关" Style="{StaticResource FlatText}"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- ③ 主体 -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="SidebarColumn" Width="244" MinWidth="150" MaxWidth="800"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+            <ColumnDefinition x:Name="DetailSplitColumn" Width="0"/>
+            <ColumnDefinition x:Name="DetailColumn" Width="0" MinWidth="0" MaxWidth="320"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左栏 -->
+                <Border x:Name="SidebarPanel" Grid.Column="0" Background="{DynamicResource PanelBg}"
+                PreviewMouseLeftButtonDown="Sidebar_PreviewDown"
+                        BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,1,0"
+                        SizeChanged="SidebarPanel_SizeChanged">
+                    <DockPanel LastChildFill="True">
+                        <!-- 底部常驻动作：目录=建库（可拖入）／群组=新建群组／收藏=新建收藏夹；UCS 不显示 -->
+                        <Border x:Name="SideBottomAction" DockPanel.Dock="Bottom" Height="36" Margin="8" CornerRadius="{DynamicResource R9}"
+                                BorderThickness="1" BorderBrush="{DynamicResource PanelBorder}" Background="{DynamicResource PanelAltBg}"
+                                Cursor="Hand" MouseLeftButtonDown="SideBottom_Click">
+                            <TextBlock x:Name="SideBottomActionText" Text="＋ 拖入文件夹新建库" FontSize="{DynamicResource FontSide}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                        </Border>
+
+                        <!-- v1.0.4：左栏页签（和右栏同一套画法：选中项三边框 + 通线在它下面断开） -->
+                        <Grid DockPanel.Dock="Top" Margin="8,8,8,0" SizeChanged="SideTabStrip_SizeChanged">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="SideNavTab" Style="{StaticResource DetailTabButton}" Tag="on"
+                                        Click="SideTab_Click" ToolTip="目录：库 / 文件夹树">
+                                    <TextBlock x:Name="SideNavTabText" Text="目录" FontSize="{DynamicResource FontSide}"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Button>
+                                <Button x:Name="SideGroupTab" Style="{StaticResource DetailTabButton}" Tag="off"
+                                        Margin="4,0,0,0" Click="SideTab_Click" ToolTip="群组：把音效或整个文件夹攒成一组">
+                                    <TextBlock x:Name="SideGroupTabText" Text="群组" FontSize="{DynamicResource FontSide}"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Button>
+                                <Button x:Name="SideUcsTab" Style="{StaticResource DetailTabButton}" Tag="off"
+                                        Margin="4,0,0,0" Click="SideTab_Click" ToolTip="UCS：按行业分类标准浏览">
+                                    <TextBlock x:Name="SideUcsTabText" Text="UCS" FontSize="{DynamicResource FontSide}"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Button>
+                                <Button x:Name="SideFavTab" Style="{StaticResource DetailTabButton}" Tag="off"
+                                        Margin="4,0,0,0" Click="SideTab_Click" ToolTip="收藏：自建收藏夹">
+                                    <TextBlock x:Name="SideFavTabText" Text="收藏" FontSize="{DynamicResource FontSide}"
+                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Button>
+                            </StackPanel>
+
+                            <Button x:Name="CollapseAllFoldersBtn" Style="{StaticResource BtnText}"
+                                    Height="26" MinWidth="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Focusable="False" Click="CollapseAllFolders_Click"
+                                    ToolTip="将目录中所有已展开的文件夹全部收起">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xF165;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="{DynamicResource FontDetailSmall}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="收起" FontSize="{DynamicResource FontSide}"
+                                               VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button x:Name="FavSortBtn" Style="{StaticResource BtnText}"
+                                    Height="26" MinWidth="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Visibility="Collapsed" Focusable="False" Click="FavSortBtn_Click"
+                                    ToolTip="收藏排序方式：自定义 / 名称 / 加入时间">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8CB;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="{DynamicResource FontDetailSmall}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="FavSortBtnText" Text="自定义" FontSize="{DynamicResource FontSide}"
+                                               VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                </StackPanel>
+                            </Button>
+
+                            <controls:TabStripLine x:Name="SideTabLine" Height="26" VerticalAlignment="Top"
+                                                   IsHitTestVisible="False" GapOnly="True" ShowActiveBox="False"
+                                                   LineBrush="{DynamicResource Divider}"/>
+                        </Grid>
+
+                        <Grid>
+                        <Grid x:Name="SidebarScroll" Margin="8">
+                            <!-- v1.0.4：快捷入口和智能文件夹在 UI 上去掉了（功能由浏览器式页签取代）。
+                                 这两个元素只是保留给旧代码引用的隐藏占位，永远不显示。 -->
+                            <ListBox x:Name="QuickList" Visibility="Collapsed" SelectionMode="Single"
+                                     SelectionChanged="QuickList_SelectionChanged"/>
+                            <StackPanel x:Name="SmartSection" Visibility="Collapsed">
+                                <TextBlock x:Name="SmartEmptyHint" Visibility="Collapsed"/>
+                                <ListBox x:Name="SmartList" Visibility="Collapsed"
+                                         SelectionChanged="SmartList_SelectionChanged"
+                                         PreviewMouseRightButtonDown="SmartList_RightClick"/>
+                            </StackPanel>
+                            <!-- 群组（v0.21）已经挪到左栏「群组」页（v1.0.4） -->
+
+                            <!-- 分组分割线：两侧留白，不顶到边 -->
+                            <!-- v1.0.4：库标题和那条分割线去掉了（页签本身就是分界） -->
+
+                            <ListBox x:Name="FolderList" Background="Transparent" BorderThickness="0" Focusable="False"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     PreviewMouseWheel="Sidebar_PreviewMouseWheel"
+                                     ScrollViewer.ScrollChanged="Sidebar_ScrollChanged"
+                                     PreviewMouseRightButtonDown="FolderList_RightClick"
+                                     ItemContainerStyle="{StaticResource SideItem}"
+                                     ItemTemplate="{StaticResource FolderRowTpl}"
+                                     SelectionChanged="FolderList_SelectionChanged"/>
+                        </Grid>
+
+                        <!-- 左栏「群组」页：自建库（群组） -->
+                        <DockPanel x:Name="SideGroupScroll" Visibility="Collapsed" Margin="8">
+                            <TextBlock x:Name="CollectionEmptyHint" DockPanel.Dock="Top"
+                                       Text="选中音效或整个文件夹，右键「添加到群组」" FontSize="{DynamicResource FontCardMeta}"
+                                       Margin="4,0,0,0" Foreground="{DynamicResource TextTertiary}"
+                                       TextWrapping="Wrap"/>
+                            <ListBox x:Name="CollectionList" Background="Transparent" BorderThickness="0"
+                                     Focusable="False" ItemContainerStyle="{StaticResource SideItem}"
+                                     ItemTemplate="{StaticResource GroupRowTpl}"
+                                     AllowDrop="True"
+                                     PreviewMouseLeftButtonDown="CollectionList_PreviewMouseDown"
+                                     PreviewMouseLeftButtonUp="CollectionList_PreviewMouseUp"
+                                     PreviewMouseMove="CollectionList_PreviewMouseMove"
+                                     DragOver="CollectionList_DragOver"
+                                     DragLeave="CollectionList_DragLeave"
+                                     Drop="CollectionList_Drop"
+                                     SelectionChanged="CollectionList_SelectionChanged"
+                                     PreviewMouseRightButtonDown="CollectionList_RightClick"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     PreviewMouseWheel="Sidebar_PreviewMouseWheel"
+                                     ScrollViewer.ScrollChanged="Sidebar_ScrollChanged"/>
+                        </DockPanel>
+
+                        <!-- 左栏「UCS」页（v1.0.4.3）：一级分类 → 二级分类，全部只读识别文件名 -->
+                        <DockPanel x:Name="SideUcsScroll" Visibility="Collapsed" Margin="8">
+                            <TextBlock x:Name="UcsEmptyHint" Visibility="Collapsed" DockPanel.Dock="Top"
+                                       Text="索引里还没有音效" FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0"
+                                       Foreground="{DynamicResource TextTertiary}" TextWrapping="Wrap"/>
+
+                            <ListBox x:Name="UcsList" Background="Transparent" BorderThickness="0"
+                                     Focusable="False" ItemContainerStyle="{StaticResource SideItem}"
+                                     ItemTemplate="{StaticResource UcsRowTpl}"
+                                     SelectionChanged="UcsList_SelectionChanged"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     PreviewMouseWheel="Sidebar_PreviewMouseWheel"
+                                     ScrollViewer.ScrollChanged="Sidebar_ScrollChanged"/>
+                        </DockPanel>
+
+                        <!-- 左栏「收藏」页（v1.0.4）：收藏夹树 = 库 → 文件夹 → 收藏的音效 -->
+                        <DockPanel x:Name="SideFavScroll" Visibility="Collapsed" Margin="8">
+                            <TextBlock x:Name="FavEmptyHint" DockPanel.Dock="Top"
+                                       Text="还没有收藏 · 右键音档或文件夹 →「收藏到」可直接放入&#x0a;也可以点下方「＋ 新建收藏夹」分类整理"
+                                       FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0" Foreground="{DynamicResource TextTertiary}"
+                                       TextWrapping="Wrap" Visibility="Collapsed"/>
+                            <ListBox x:Name="FavList" Background="Transparent" BorderThickness="0"
+                                     Focusable="False" ItemContainerStyle="{StaticResource SideItem}"
+                                     ItemTemplate="{StaticResource FavRowTpl}"
+                                     AllowDrop="True"
+                                     PreviewMouseLeftButtonDown="FavList_PreviewMouseDown"
+                                     PreviewMouseLeftButtonUp="FavList_PreviewMouseUp"
+                                     PreviewMouseMove="FavList_PreviewMouseMove"
+                                     DragOver="FavList_DragOver"
+                                     DragLeave="FavList_DragLeave"
+                                     Drop="FavList_Drop"
+                                     SelectionChanged="FavList_SelectionChanged"
+                                     PreviewMouseRightButtonDown="FavList_RightClick"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     VirtualizingPanel.ScrollUnit="Pixel"
+                                     ScrollViewer.CanContentScroll="True"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     PreviewMouseWheel="Sidebar_PreviewMouseWheel"
+                                     ScrollViewer.ScrollChanged="Sidebar_ScrollChanged"/>
+                        </DockPanel>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <!-- 左右分隔条：拖动改左栏宽度（150–800），双击复位 -->
+                <GridSplitter x:Name="SidebarSplitter" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              Background="Transparent" Cursor="SizeWE" ResizeBehavior="PreviousAndNext"
+                              ShowsPreview="False" Focusable="False"
+                              MouseDoubleClick="SidebarSplitter_DoubleClick"
+                              DragCompleted="SidebarSplitter_DragCompleted"
+                              ToolTip="拖动改左栏宽度，双击恢复">
+                    <GridSplitter.Template>
+                        <ControlTemplate TargetType="GridSplitter">
+                            <Grid Background="Transparent">
+                                <!-- 平时是一条很淡的竖线，悬停/拖动时变亮 -->
+                                <Border x:Name="bar" Width="1" HorizontalAlignment="Center"
+                                        Background="{DynamicResource Divider}"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="bar" Property="Width" Value="2"/>
+                                    <Setter TargetName="bar" Property="Background" Value="{DynamicResource AccentBorder}"/>
+                                </Trigger>
+                                                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.28"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+</ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </GridSplitter.Template>
+                </GridSplitter>
+
+                <!-- 内容区 -->
+        <!-- 右侧详情栏：选中单个音效时展开，宽度可拖、可记忆（v1.0.3.2） -->
+        <GridSplitter x:Name="DetailSplitter" Grid.Column="3" Width="6" HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"
+                      ResizeBehavior="PreviousAndNext" ShowsPreview="False" Focusable="False"
+                      Visibility="Collapsed" DragCompleted="DetailSplitter_DragCompleted"
+                      ToolTip="拖动调整详情栏宽度">
+            <GridSplitter.Template>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="Transparent">
+                        <Border x:Name="bar" Width="1" HorizontalAlignment="Center" Background="{DynamicResource Divider}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bar" Property="Width" Value="2"/>
+                            <Setter TargetName="bar" Property="Background" Value="{DynamicResource AccentBorder}"/>
+                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.28"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+</ControlTemplate.Triggers>
+                </ControlTemplate>
+            </GridSplitter.Template>
+        </GridSplitter>
+
+        <Border x:Name="DetailPanel" Grid.Column="4" Background="{DynamicResource PanelBg}"
+                PreviewMouseDown="DetailPanel_PreviewMouseDown"
+                BorderBrush="{DynamicResource Divider}" BorderThickness="1,0,0,0"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 标题：放在页签条下面；没有选中时整块收起，不占高度 -->
+                <Border x:Name="DetailTitleBlock" Grid.Row="1" Margin="8,8,8,0"
+                        CornerRadius="{DynamicResource R10}" Background="{DynamicResource CardBg}"
+                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="8"
+                        Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock x:Name="DetailName" Text="" FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="DetailPath" Text="" FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextTertiary}"/>
+                        <TextBlock x:Name="DetailWhere" Text="" FontSize="{DynamicResource FontDetailSmall}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- v1.0.4：右栏页签条（Studio One 式）
+                     底线和三边框由 controls:TabStripLine 一次画完：线在选中项处断开，
+                     接缝处既不会留缝也不会重线。 -->
+                <Grid x:Name="DetailTabStrip" Grid.Row="0" Margin="8,8,8,0"
+                      SizeChanged="DetailTabStrip_SizeChanged">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Button x:Name="DetailTabInfoBtn" Grid.Row="0" Grid.Column="0"
+                            Style="{StaticResource DetailTabButton}" Tag="on"
+                            Click="DetailTabInfo_Click" ToolTip="规格、片段选区、评分收藏">
+                        <TextBlock x:Name="DetailTabInfoText" Text="详细信息" FontSize="{DynamicResource FontSide}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="DetailTabTagsBtn" Grid.Row="0" Grid.Column="1" Margin="4,0,0,0"
+                            Style="{StaticResource DetailTabButton}" Tag="off"
+                            Click="DetailTabTags_Click" ToolTip="标签增删">
+                        <TextBlock x:Name="DetailTabTagsText" Text="标签" FontSize="{DynamicResource FontSide}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <!-- 照抄中间页签条的做法（owner 指定）：线和页签在**同一格**，高度 = 页签高度、
+                         顶对齐。于是线落在页签的最后一行像素（y≈25.5），竖边框正好接住，不会留缝。 -->
+                    <!-- v1.0.4.3：效果台（可排序效果链 + 预设 + 双链） -->
+                    <Button x:Name="DetailTabFxBtn" Grid.Row="0" Grid.Column="2" Margin="4,0,0,0" HorizontalAlignment="Left"
+                            Style="{StaticResource DetailTabButton}" Tag="off"
+                            Click="DetailTabFx_Click" ToolTip="效果链：可排序、可预设、监听链与导出链分开">
+                        <TextBlock x:Name="DetailTabFxText" Text="效果" FontSize="{DynamicResource FontSide}"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <controls:TabStripLine x:Name="DetailTabLine" Grid.Row="0" Grid.ColumnSpan="4"
+                                           IsHitTestVisible="False" Height="26" VerticalAlignment="Top"
+                                           GapOnly="True" ShowActiveBox="False" LineBrush="{DynamicResource Divider}"/>
+                </Grid>
+
+                <!-- 内容 -->
+                <ScrollViewer x:Name="DetailContent" Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="8"
+                                  SizeChanged="DetailContent_SizeChanged">
+                    <StackPanel>
+                    <StackPanel x:Name="DetailPaneInfo">
+                        <!-- 规格 -->
+                        <Border CornerRadius="{DynamicResource R10}" Background="{DynamicResource CardBg}"
+                                BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition/><RowDefinition/><RowDefinition/>
+                                    <RowDefinition/><RowDefinition/><RowDefinition/>
+                                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="格式" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailFormat" Grid.Row="0" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="1" Text="时长" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailDuration" Grid.Row="1" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="2" Text="采样率" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailRate" Grid.Row="2" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="3" Text="位深" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailBits" Grid.Row="3" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="4" Text="声道" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailChannels" Grid.Row="4" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="5" Text="大小" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailSize" Grid.Row="5" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="6" Text="响度" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailLufs" Grid.Row="6" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="7" Text="峰值" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailPeak" Grid.Row="7" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="8" Text="调性" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailKey" Grid.Row="8" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="9" Text="宽度" FontSize="{DynamicResource FontCardMeta}" Foreground="{DynamicResource TextTertiary}" Margin="0,0,8,0"/>
+                                <TextBlock x:Name="DetailWidth" Grid.Row="9" Grid.Column="1" Text="" FontSize="{DynamicResource FontDetailSmall}" Foreground="{DynamicResource TextPrimary}"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- 片段：入点 / 出点 / 试听（v1.0.3.2） -->
+                        <!-- 评分 / 收藏：星星按内容宽度，右边两个按钮等分撑满剩余空间（规范 §13.9） -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <controls:StarRating x:Name="DetailStars" Grid.Column="0" VerticalAlignment="Center"
+                                                 FilledBrush="{DynamicResource Accent}"
+                                                 EmptyBrush="{DynamicResource TextTertiary}"
+                                                 StarClicked="DetailStars_StarClicked"/>
+
+                            <Border x:Name="DetailFavBtn" Grid.Column="2" Padding="8,4" CornerRadius="{DynamicResource R7}" Cursor="Hand"
+                                    HorizontalAlignment="Stretch"
+                                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="1" MouseLeftButtonDown="DetailFav_Click" ToolTip="收藏 / 取消收藏">
+                                <TextBlock x:Name="DetailFavText" Text="收藏" FontSize="{DynamicResource FontDetailSmall}"
+                                           HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                            </Border>
+
+                            <Border Grid.Column="4" Padding="8,4" CornerRadius="{DynamicResource R7}" Cursor="Hand"
+                                    HorizontalAlignment="Stretch"
+                                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="1" MouseLeftButtonDown="DetailPlay_Click" ToolTip="循环试听这一个">
+                                <TextBlock Text="试听" FontSize="{DynamicResource FontDetailSmall}"
+                                           HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- v1.0.4.3：UCS 分类 + 描述（只写索引库，不动文件） -->
+                        <TextBlock x:Name="DetailUcsScope" Text="" FontSize="{DynamicResource FontCardMeta}" Margin="0,8,0,0" Visibility="Collapsed"
+                                   Foreground="{DynamicResource Accent}" TextWrapping="Wrap"/>
+                        <TextBlock Text="UCS 分类" FontSize="{DynamicResource FontCardMeta}" Margin="0,8,0,0" Foreground="{DynamicResource TextTertiary}"/>
+                        <ComboBox x:Name="DetailUcsCat" FontSize="{DynamicResource FontDetailSmall}" Height="26"
+                                  Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                  Foreground="{DynamicResource TextPrimary}"
+                                  ToolTip="选一级分类；选「（按文件名）」= 按文件名自动识别"
+                                  SelectionChanged="DetailUcsCat_Changed"/>
+                        <ComboBox x:Name="DetailUcsSub" FontSize="{DynamicResource FontDetailSmall}" Height="26" Margin="0,8,0,0"
+                                  Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                  Foreground="{DynamicResource TextPrimary}"
+                                  ToolTip="二级分类：点框里任意位置都能展开，从官方清单里选"
+                                  SelectionChanged="DetailUcsSub_Changed"
+                                  LostFocus="DetailUcsSub_Changed"/>
+
+                        <TextBlock Text="描述" FontSize="{DynamicResource FontCardMeta}" Margin="0,8,0,0" Foreground="{DynamicResource TextTertiary}"/>
+                        <TextBox x:Name="DetailDesc" FontSize="{DynamicResource FontDetailSmall}" Height="58"
+                                 AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                 Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                 Foreground="{DynamicResource TextPrimary}"
+                                 ToolTip="自己写的一句话说明（会被保存进索引库）"
+                                 LostFocus="DetailDesc_LostFocus"/>
+
+                    </StackPanel>
+                    
+                    </StackPanel>
+                </ScrollViewer>
+                    <Grid x:Name="DetailPaneTags" Grid.Row="2" Margin="8" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- v1.0.4.3：照 SuperTag 做的标签面板：调色板 / 可滚动的分组 / 固定在底部的按钮 -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                            <ItemsControl x:Name="TagPalette" ItemTemplate="{StaticResource TagSwatchTpl}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <Border Width="22" Height="22" CornerRadius="{DynamicResource R6}" Margin="8,0,0,0" Cursor="Hand"
+                                    Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource CardBorder}"
+                                    BorderThickness="1" MouseLeftButtonDown="TagAddColor_Click"
+                                    ToolTip="加一个自定义颜色（支持 #RRGGBB 或 R,G,B）">
+                                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextTertiary}"/>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- 标签搜索：输入即过滤 -->
+                        <Border Grid.Row="1" Height="24" CornerRadius="{DynamicResource R6}" Margin="0,0,0,8"
+                                Background="{DynamicResource SearchBg}" BorderBrush="{DynamicResource PanelBorder}"
+                                BorderThickness="1" Padding="8,0">
+                            <TextBox x:Name="TagFilterBox" Background="Transparent" BorderThickness="0"
+                                     Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource Accent}"
+                                     VerticalContentAlignment="Center" FontSize="{DynamicResource FontDetailSmall}"
+                                     TextChanged="TagFilter_Changed" ToolTip="按名字过滤标签（输入即生效）"/>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="TagGroupList" ItemTemplate="{StaticResource TagGroupTpl}"/>
+                        </ScrollViewer>
+
+                        <!-- 底部固定区：不随分组滚动 -->
+                        <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                            <Border Height="24" CornerRadius="{DynamicResource R6}" HorizontalAlignment="Left" Cursor="Hand"
+                                    Padding="8,0" Background="{DynamicResource CardBg}"
+                                    BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
+                                    MouseLeftButtonDown="TagAddGroup_Click" ToolTip="新建一个标签分组">
+                                <TextBlock Text="＋ 分组" FontSize="{DynamicResource FontCardMeta}" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextTertiary}"/>
+                            </Border>
+
+                            <TextBlock x:Name="TagModeHint" FontSize="{DynamicResource FontCardMeta}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+
+                            <!-- v1.0.4.3：筛选做成整行宽（owner 反馈原来太小） -->
+                            <Border x:Name="TagFilterBtn" Style="{StaticResource TagModeBtn}" Tag="off"
+                                    Height="30" Margin="0,8,0,0" HorizontalAlignment="Stretch"
+                                    MouseLeftButtonDown="TagFilter_Click">
+                                <TextBlock Text="筛选" FontSize="{DynamicResource FontDetail}"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                <!-- v1.0.4.3 效果台：可排序效果链 + 预设 + 监听链/导出链分离 -->
+                <Grid x:Name="DetailPaneFx" Grid.Row="2" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 上半：预设 + 两条链（可滚动） -->
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" Padding="8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Height="26" CornerRadius="{DynamicResource R8}"
+                                    Background="{DynamicResource SearchBg}" BorderBrush="{DynamicResource PanelBorder}"
+                                    BorderThickness="1" Padding="8,0">
+                                <ComboBox x:Name="FxPresetBox" Background="Transparent" BorderThickness="0"
+                                          Foreground="{DynamicResource TextPrimary}" FontSize="{DynamicResource FontDetailSmall}"
+                                          VerticalContentAlignment="Center"
+                                          SelectionChanged="FxPreset_Changed" ToolTip="选一个内置/自定义预设"/>
+                            </Border>
+                            <Border x:Name="FxSavePresetBtn" Grid.Column="1" Style="{StaticResource FxPill}" Margin="8,0,0,0"
+                                    MouseLeftButtonDown="FxSavePreset_Click" MouseRightButtonDown="FxPresetMenu_Click"
+                                    ToolTip="左键：存为新预设　右键：删除 / 改名 / 导入 / 导出">
+                                <TextBlock Text="存为预设" Style="{StaticResource FxPillText}"/>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource FxPill}" Margin="8,0,0,0"
+                                    MouseLeftButtonDown="FxClearPreset_Click" ToolTip="清空两条链">
+                                <TextBlock Text="清空" Style="{StaticResource FxPillText}"/>
+                            </Border>
+                        </Grid>
+
+                        <!-- 监听链 -->
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="监听链" FontSize="{DynamicResource FontSide}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="（只影响试听，不进文件）" FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource FxPill}"
+                                    MouseLeftButtonDown="FxAddMonitorBlock_Click" ToolTip="给监听链加一个效果块">
+                                <TextBlock Text="＋ 块" Style="{StaticResource FxPillText}"/>
+                            </Border>
+                        </Grid>
+                        <StackPanel x:Name="FxMonitorPanel" Margin="0,0,0,8"/>
+
+                        <!-- 导出链 -->
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="导出链" FontSize="{DynamicResource FontSide}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="（会烘进导出/拖出的文件）" FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource FxPill}"
+                                    MouseLeftButtonDown="FxAddExportBlock_Click" ToolTip="给导出链加一个效果块">
+                                <TextBlock Text="＋ 块" Style="{StaticResource FxPillText}"/>
+                            </Border>
+                        </Grid>
+                        <StackPanel x:Name="FxExportPanel" Margin="0,0,0,8"/>
+
+                    </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- 底部固定操作区：不随效果块增减而动 -->
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0"
+                            Padding="8">
+                        <StackPanel>
+                            <!-- A/B：三个按钮等分整行（各 1/3，间距 8） -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border x:Name="FxStoreABtn" Grid.Column="0" Style="{StaticResource FxPillFill}" Margin="0,0,8,0"
+                                        MouseLeftButtonDown="FxStoreA_Click" MouseRightButtonDown="FxSlotsMenu_Click"
+                                        ToolTip="左键：把当前导出链存为 A　右键：清除 A / B">
+                                    <TextBlock x:Name="FxStoreAText" Text="存为 A" Style="{StaticResource FxPillText}" HorizontalAlignment="Center"/>
+                                </Border>
+                                <Border x:Name="FxStoreBBtn" Grid.Column="1" Style="{StaticResource FxPillFill}" Margin="0,0,8,0"
+                                        MouseLeftButtonDown="FxStoreB_Click" MouseRightButtonDown="FxSlotsMenu_Click"
+                                        ToolTip="左键：把当前导出链存为 B　右键：清除 A / B">
+                                    <TextBlock x:Name="FxStoreBText" Text="存为 B" Style="{StaticResource FxPillText}" HorizontalAlignment="Center"/>
+                                </Border>
+                                <Border x:Name="FxSwapBtn" Grid.Column="2" Style="{StaticResource FxPillFill}"
+                                        MouseLeftButtonDown="FxSwapAB_Click" MouseRightButtonDown="FxSlotsMenu_Click"
+                                        ToolTip="在 A / B 之间来回切换（右键清除）">
+                                    <TextBlock x:Name="FxABText" Text="A/B 切换" Style="{StaticResource FxPillText}" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- 拖出时是否带效果 + 试听长度：各占一半 -->
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border x:Name="FxDragApplyPill" Grid.Column="0" Style="{StaticResource FxPillFill}" Margin="0,0,8,0"
+                                        MouseLeftButtonDown="FxDragApply_Click"
+                                        ToolTip="开启后，拖到 DAW / 剪辑软件里的文件已经带上这条音效的效果链">
+                                    <TextBlock x:Name="FxDragApplyText" Text="拖出带效果：开" Style="{StaticResource FxPillText}" HorizontalAlignment="Center"/>
+                                </Border>
+
+                                <Border x:Name="FxPreviewLenBtn" Grid.Column="1" Style="{StaticResource FxPillFill}"
+                                        MouseLeftButtonDown="FxPreviewLen_Click"
+                                        ToolTip="试听时渲染前面多少秒（点一下换一档：3/5/8/15/30）">
+                                    <TextBlock x:Name="FxPreviewLenText" Text="试听 8s" Style="{StaticResource FxPillText}" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- 动作：试听 / 导出 各占一半 -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border x:Name="FxPreviewBtn" Grid.Column="0" Style="{StaticResource FxPillFill}" Margin="0,0,8,0"
+                                        MouseLeftButtonDown="FxPreview_Click" ToolTip="按导出链渲染并试听（含监听链在监听端）">
+                                    <TextBlock Text="试听" Style="{StaticResource FxPillText}" FontSize="{DynamicResource FontSide}" HorizontalAlignment="Center"/>
+                                </Border>
+                                <Border Grid.Column="1" Style="{StaticResource FxPillFill}"
+                                        MouseLeftButtonDown="FxExport_Click" ToolTip="导出处理后的文件（含导出链）">
+                                    <TextBlock Text="导出处理后的文件…" Style="{StaticResource FxPillText}" FontSize="{DynamicResource FontSide}" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+
+                            <!-- 底部状态行（导出/试听结果提示） -->
+                            <TextBlock x:Name="FxStatusText" Margin="0,8,0,0" FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextTertiary}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- 没选中时的空态：右栏一直在，只是提示去选一个（v1.0.3.2） -->
+                <StackPanel x:Name="DetailEmpty" Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontPage}" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiary}"/>
+                    <TextBlock Text="选一个音效" FontSize="{DynamicResource FontDetail}" Margin="0,8,0,0" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBlock Text="规格、评分、收藏、标签和片段选区都会显示在这里" FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0"
+                               MaxWidth="200" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiary}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+                <Grid x:Name="ContentArea" Grid.Column="2" PreviewMouseDown="ContentArea_PreviewMouseDown">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- v1.0.4：浏览器式页签（Chrome 那种），每个页签记一个视图现场
+                         底下有一条通线，只在当前页签处断开（和右栏页签同一套画法） -->
+                    <Grid Grid.Row="0" Margin="8,0" SizeChanged="ContentTabStrip_SizeChanged">
+                    <ScrollViewer x:Name="TabScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="TabStrip_PreviewMouseWheel" ScrollChanged="TabScroll_ScrollChanged">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="4">
+                            <ItemsControl x:Name="TabStrip">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <!-- 与左栏 / 右栏页签同一套实现：Button + DetailTabButton
+                                             （选中下划线、焦点环、hover 全部来自 Btn.Base，模板里不再自绘） -->
+                                        <Button Click="Tab_Click" ToolTip="{Binding Title}"
+                                                AllowDrop="True" DragOver="TabItem_DragOver" Drop="TabItem_Drop"
+                                                PreviewMouseLeftButtonDown="TabItem_PreviewDown"
+                                                MouseMove="TabItem_MouseMove"
+                                                MouseRightButtonDown="TabItem_RightClick">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource DetailTabButton}">
+                                                    <Setter Property="Margin" Value="0,0,4,0"/>
+                                                    <Setter Property="Padding" Value="11,0,5,0"/>
+                                                    <Setter Property="MinWidth" Value="0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                            <Setter Property="Tag" Value="on"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSide}" MaxWidth="190"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                <Border Width="18" Height="18" Margin="8,0,0,0" CornerRadius="{DynamicResource R9}" Cursor="Hand"
+                                                        Background="Transparent" MouseLeftButtonDown="TabClose_Click"
+                                                        ToolTip="关闭这个页签（Ctrl+W）">
+                                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextTertiary}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Border Width="26" Height="26" CornerRadius="{DynamicResource R7}" Background="Transparent" Cursor="Hand"
+                                    VerticalAlignment="Center" MouseLeftButtonDown="TabNew_Click"
+                                    ToolTip="新标签页（Ctrl+T）">
+                                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondary}"/>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                        <!-- 页签条底线：当前页签那一段断开，断口宽度 = 标签本体宽度，
+                             这样线正好顶在标签的左右边框上（不是多出几像素的空隙） -->
+                        <controls:TabStripLine x:Name="ContentTabLine" Height="30" VerticalAlignment="Top"
+                                               IsHitTestVisible="False"
+                                               GapOnly="True" ShowActiveBox="False" LineBrush="{DynamicResource Divider}"/>
+
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ContentTitle" Text="音效" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Bottom"/>
+                        <Border x:Name="RelatedChip" Grid.Column="2" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                Margin="8,0,0,0" Padding="8,4" CornerRadius="{DynamicResource R9}" Cursor="Hand"
+                                Background="Transparent" BorderBrush="{DynamicResource PanelBorder}"
+                                BorderThickness="1" MouseLeftButtonDown="RelatedChip_Click"
+                                ToolTip="「可能相关」是按概念词表 / 相似度猜出来的，点这里可以收起或展开" Visibility="Collapsed">
+                            <TextBlock x:Name="RelatedChipText" Text="隐藏可能相关" FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+                        </Border>
+                        <TextBlock x:Name="ContentStat" Grid.Column="1" Text="" FontSize="{DynamicResource FontSide}" Margin="8,0,0,0"
+                                   MaxWidth="640" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Bottom"/>
+                        <StackPanel x:Name="AiResultBar" Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom" Visibility="Collapsed">
+                            <Border x:Name="AiTextModePill" Style="{StaticResource ClickPill}" Margin="0,0,8,0"
+                                    Visibility="Collapsed"
+                                    ToolTip="切换 AI 白话检索显示方式：双栏对照（CLAP2 / GLAP）或双模融合"
+                                    MouseLeftButtonDown="AiTextModePill_Click">
+                                <TextBlock x:Name="AiTextModeText" Text="视图：双栏对照" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontCardMeta}"/>
+                            </Border>
+                            <Border x:Name="AiSimModePill" Style="{StaticResource ClickPill}" Margin="0,0,8,0"
+                                    ToolTip="切换找相似计算配方" MouseLeftButtonDown="AiSimModePill_Click">
+                                <TextBlock x:Name="AiSimModeText" Text="配方：均衡" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontCardMeta}"/>
+                            </Border>
+                            <Border x:Name="AiVoFilterPill" Style="{StaticResource ClickPill}"
+                                    ToolTip="开关人声与台词过滤" MouseLeftButtonDown="AiVoFilterPill_Click">
+                                <TextBlock x:Name="AiVoFilterText" Text="排除人声：开" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontCardMeta}"/>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Grid.Row="2">
+                        <Grid.RowDefinitions>
+                            <!-- 0 = 子文件夹卡片条（有子文件夹时才占位置，最多两行，多了自己滚） -->
+                            <RowDefinition x:Name="FolderRowDef" Height="*"/>
+                            <!-- 1 = 音效网格 -->
+                            <RowDefinition x:Name="AssetRowDef" Height="0"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- 库视图 / 文件夹里的子文件夹卡片（一层只有几十个，不需要虚拟化） -->
+                        <ScrollViewer x:Name="FolderScroll" Grid.Row="0"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="8">
+                            <ItemsControl x:Name="SubFolderList" ItemTemplate="{StaticResource FolderCardTpl}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><controls:FillWrapPanel MinItemWidth="115" ItemHeight="{DynamicResource FolderCellHeight}"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- 标签页（v0.8）：所有标签集中管理，可改名 / 删除，点一行就筛这个标签 -->
+                        <ScrollViewer x:Name="TagPageScroll" Grid.RowSpan="2" Visibility="Collapsed"
+                                      VerticalScrollBarVisibility="Auto" Padding="8">
+                            <ItemsControl x:Name="TagPageList" ItemTemplate="{StaticResource TagRowTpl}">
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <!-- 音效网格：虚拟化，只创建可见的卡片（万级文件也不卡）。
+                             用 ListBox 而不是 ItemsControl —— 只有 ListBox 的模板里带 ScrollViewer，
+                             虚拟化面板才能被挂成 IScrollInfo，滚动范围才正确。 -->
+                        <Grid x:Name="AssetAreaGrid" Grid.Row="1">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <controls:AssetListHeader x:Name="AssetColHeader" Grid.Row="0" Visibility="Collapsed"/>
+                            <ListBox x:Name="AssetList" SizeChanged="OnAssetListSizeChanged" Grid.Row="1" Visibility="Collapsed"
+                                     AllowDrop="True" DragOver="AssetList_DragOver" Drop="AssetList_Drop"
+                                     Background="Transparent" BorderThickness="0" Padding="8"
+                                     Focusable="False" IsTabStop="False"
+                                     PreviewMouseWheel="AssetList_PreviewMouseWheel"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.ScrollChanged="AssetList_ScrollChanged"
+                                     ScrollViewer.CanContentScroll="True"
+                                     VirtualizingPanel.IsVirtualizing="True"
+                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                     TextOptions.TextHintingMode="Animated"
+                                     ItemTemplate="{StaticResource AssetCardTpl}">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource List.Plain}"/>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <controls:VirtualizingWrapPanel CellWidth="214" CellHeight="{DynamicResource CardCellHeight}"/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                            </ListBox>
+                        </Grid>
+
+                        <!-- AI 白話搜尋雙欄對照視圖（CLAP2 / GLAP 各自獨立排序長方形卡片） -->
+                        <Grid x:Name="AiDualPane" Grid.Row="1" Visibility="Collapsed" Margin="8,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- 左欄：CLAP2 -->
+                            <Grid Grid.Column="0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                                    <TextBlock Text="CLAP2" FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock x:Name="DualClap2Stat" Text="" Margin="8,0,0,0"
+                                               FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="DualClap2Empty" Grid.Row="1"
+                                           Text="尚未建立 CLAP2 索引（执行补建 CLAP2 全库索引后即可双栏对照）"
+                                           Visibility="Collapsed" Margin="8" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSide}" Foreground="{DynamicResource TextTertiary}"/>
+                                <ListBox x:Name="DualClap2List" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                                         Focusable="False" IsTabStop="False"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         ItemTemplate="{StaticResource DualAiCardTpl}">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource List.Plain}"/>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </Grid>
+
+                            <!-- 右欄：GLAP -->
+                            <Grid Grid.Column="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                                    <TextBlock Text="GLAP" FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock x:Name="DualGlapStat" Text="" Margin="8,0,0,0"
+                                               FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="DualGlapEmpty" Grid.Row="1" Text="GLAP 无命中结果"
+                                           Visibility="Collapsed" Margin="8" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSide}" Foreground="{DynamicResource TextTertiary}"/>
+                                <ListBox x:Name="DualGlapList" Grid.Row="1" Background="Transparent" BorderThickness="0"
+                                         Focusable="False" IsTabStop="False"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         ItemTemplate="{StaticResource DualAiCardTpl}">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource List.Plain}"/>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </Grid>
+                        </Grid>
+
+                        <!-- v1.0.4：列表右下角的浮动导航（位置照 QQ 音乐那颗"回到当前"的按钮）
+                             回到上一个点击的音效 / 前进 / 定位到当前选中 -->
+                        <Border x:Name="NavFloat" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,8,0" CornerRadius="{DynamicResource R10}" Padding="4"
+                                Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Divider}"
+                                BorderThickness="1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="NavLocateBtn" Style="{StaticResource IconBtn}"
+                                        Content="&#xE707;" Click="NavLocate_Click"
+                                        ToolTip="定位到当前选中的音效（滚回可见）"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 建索引进度：只在扫描超过 0.35 秒后出现，避免一闪而过 -->
+                        <Border x:Name="ScanPill" Grid.RowSpan="2" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+                                Margin="0,8,0,0" CornerRadius="{DynamicResource R12}" Padding="8"
+                                Background="{DynamicResource OverlayBg}" BorderBrush="{DynamicResource OverlayBorder}" BorderThickness="1">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.45" Color="{DynamicResource ShadowColor}"/>
+                            </Border.Effect>
+                                <StackPanel>
+                                    <!-- 第一行：在干什么 + 能不能继续操作 -->
+                                    <TextBlock x:Name="ScanHead" Text="正在建立索引…" FontSize="{DynamicResource FontSide}" HorizontalAlignment="Center" TextAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+
+                                    <!-- 第二行：数字 / 百分比 / 剩余时间 / 文件名 / 进度条 / 取消 -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" HorizontalAlignment="Center">
+                                        <TextBlock x:Name="ScanText" Text="" FontSize="{DynamicResource FontDetailSmall}"
+                                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                        <Border Width="150" Height="3" CornerRadius="{DynamicResource R2}" Margin="8,0,0,0"
+                                                VerticalAlignment="Center" Background="{DynamicResource Divider}">
+                                            <!-- Width 必须写死：没宽度时 DesiredSize=0，ScaleX 放大也还是 0，进度条看着永远不动 -->
+                                            <Border x:Name="ScanFill" HorizontalAlignment="Left" CornerRadius="{DynamicResource R2}" Width="150"
+                                                    Background="{DynamicResource Accent}" RenderTransformOrigin="0,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform x:Name="ScanScale" ScaleX="0"/>
+                                                </Border.RenderTransform>
+                                            </Border>
+                                        </Border>
+                                        <!-- 取消：扫描支持 CancellationToken，这里接上 -->
+                                        <Border x:Name="ScanCancel" Margin="8,0,0,0" Padding="8,4" CornerRadius="{DynamicResource R6}" Cursor="Hand"
+                                                Background="Transparent" BorderThickness="1" BorderBrush="{DynamicResource OverlayBorder}"
+                                                VerticalAlignment="Center">
+                                            <!-- 点击挂在 TextBlock 上：Border 不进 UIA 树，自动化/无障碍点不到 -->
+                                            <TextBlock x:Name="ScanCancelText" Text="取消" FontSize="{DynamicResource FontSide}" Background="Transparent"
+                                                       Foreground="{DynamicResource TextSecondary}" Cursor="Hand"
+                                                       MouseLeftButtonDown="ScanCancel_Click"/>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                        </Border>
+
+                        <!-- 空态：第一次用（没有任何库） -->
+                        <StackPanel x:Name="EmptyState" Grid.RowSpan="2" Visibility="Collapsed" HorizontalAlignment="Center"
+                                    Margin="0,8,0,0" MaxWidth="420">
+                            <Border Width="120" Height="78" CornerRadius="{DynamicResource R12}" Background="{DynamicResource CardBg}"
+                                    BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" HorizontalAlignment="Center"/>
+                            <TextBlock Text="把素材包文件夹拖到左边" FontSize="{DynamicResource FontTitle}" FontWeight="SemiBold" Margin="0,8"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="音匣会递归扫描其中的音频文件，建立波形与索引。&#x0a;只建索引：不移动、不复制、不修改你的任何文件。"
+                                       TextAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontCard}"
+                                       LineHeight="22"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+                                <Border Height="34" CornerRadius="{DynamicResource R9}" Padding="8,0" Background="{DynamicResource Accent}"
+                                        Cursor="Hand" MouseLeftButtonDown="AddLibrary_Click">
+                                    <TextBlock Text="选择文件夹…" Foreground="{DynamicResource OnAccent}" FontSize="{DynamicResource FontCard}"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- 空态：当前视图没东西（收藏为空 / 文件夹里没音频 / 搜索无结果） -->
+                        <StackPanel x:Name="EmptyView" Grid.RowSpan="2" Visibility="Collapsed" HorizontalAlignment="Center"
+                                    Margin="0,8,0,0" MaxWidth="470">
+                            <TextBlock x:Name="EmptyViewIcon" Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontTitle}"
+                                       HorizontalAlignment="Center" Foreground="{DynamicResource TextTertiary}"/>
+                            <TextBlock x:Name="EmptyViewTitle" Text="这里还没有东西" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       Margin="0,8" HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock x:Name="EmptyViewBody" Text="" TextAlignment="Center" LineHeight="21" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontCard}"/>
+
+                            <!-- 空状态的动作（规范 B5）：默认不显示，调用方传了才有 -->
+                            <Button x:Name="EmptyViewActionBtn" Style="{StaticResource BtnGhost}" Content=""
+                                    Margin="0,8,0,0" HorizontalAlignment="Center" Visibility="Collapsed"
+                                    Click="EmptyViewAction_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- 水平分隔條：上下拖動調整播放區高度，雙擊恢復預設 -->
+            <GridSplitter x:Name="PlayerSplitter" Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          Background="Transparent" Cursor="SizeNS" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                          ShowsPreview="False" Focusable="False"
+                          MouseDoubleClick="PlayerSplitter_DoubleClick"
+                          DragCompleted="PlayerSplitter_DragCompleted"
+                          ToolTip="拖动调整播放区高度，双击恢复">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="Transparent">
+                            <Border x:Name="bar" Height="1" VerticalAlignment="Center"
+                                    Background="{DynamicResource Divider}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bar" Property="Height" Value="2"/>
+                                <Setter TargetName="bar" Property="Background" Value="{DynamicResource AccentBorder}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
+
+            <!-- ④ 播放區（上排資訊＋縮放 / 中排大波形 / 下排控制列） -->
+            <Border x:Name="PlayerBar" Grid.Row="4" Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" Padding="8,4">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="24"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="32"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 上排：檔名 + 規格摘要 + 選區摘要（左）｜波形縮放滑桿（右） -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="PlayerLabel" Text="选一个音效即可查看波形并试听"
+                                       FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                       MaxWidth="520" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="PlayerMeta" Text="" Margin="8,0,0,0"
+                                       FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="PlayerSelText" Text="" Margin="8,0,0,0"
+                                       FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource Accent}" VerticalAlignment="Center"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="TransientPill" Style="{StaticResource ClickPill}" Height="22" Margin="0,0,8,0"
+                                    MouseLeftButtonDown="TransientPill_Click"
+                                    MouseRightButtonDown="TransientPill_RightClick"
+                                    ToolTip="波形瞬态切点：[ / ] 移动光标至上/下个音头（按空格试听），Shift+[ / ] 自动框选段，双击波形框选所在段（右键调灵敏度）">
+                                <TextBlock x:Name="TransientText" Text="切点" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontCardMeta}"/>
+                            </Border>
+                            <TextBlock Text="&#xE8A3;" FontFamily="Segoe MDL2 Assets"
+                                       FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"
+                                       ToolTip="波形缩放（1x–16x，双击滑条恢复 1x）"/>
+                            <Border x:Name="WaveZoomTrack" Width="80" Height="16" Background="Transparent" Cursor="Hand"
+                                    VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="波形缩放（1x–16x，双击恢复 1x）"
+                                    MouseLeftButtonDown="WaveZoom_MouseDown" MouseMove="WaveZoom_MouseMove"
+                                    MouseLeftButtonUp="WaveZoom_MouseUp">
+                                <Grid>
+                                    <Border Height="3" CornerRadius="{DynamicResource R4}" Background="{DynamicResource PanelBorder}"
+                                            VerticalAlignment="Center"/>
+                                    <Border x:Name="WaveZoomFill" Height="3" CornerRadius="{DynamicResource R4}" Width="0"
+                                            Background="{DynamicResource TextSecondary}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <Ellipse x:Name="WaveZoomThumb" Width="10" Height="10" Fill="{DynamicResource TextPrimary}"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 中排：大波形（由右欄詳細資訊搬移至此） -->
+                    <controls:SelectableWaveform x:Name="DetailWave" Grid.Row="1" MinHeight="48" VerticalAlignment="Stretch" Margin="0,4,0,0"/>
+
+                    <!-- 下排：左側四顆操作鈕｜中段速度拉桿 + 音量拉桿 + 時間｜右側狀態與側欄開關 -->
+                    <Grid Grid.Row="2" Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左側：播放／暫停、停止、循環切換鈕、點擊選取自動播放鈕 -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="PlayBtn" Width="28" Height="28" CornerRadius="{DynamicResource R6}"
+                                    Background="{DynamicResource Accent}" Cursor="Hand"
+                                    MouseLeftButtonDown="PlayPause_Click" ToolTip="播放 / 停止（Space）">
+                                <TextBlock x:Name="PlayIcon" Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
+                                           FontSize="{DynamicResource FontSide}"
+                                           Foreground="{DynamicResource OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <Border x:Name="StopBtn" Style="{StaticResource ClickPill}" Width="28" Height="28" Padding="0" Margin="4,0,0,0"
+                                    CornerRadius="{DynamicResource R6}" MouseLeftButtonDown="StopBtn_Click" ToolTip="停止">
+                                <TextBlock Text="&#xE71A;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <Border x:Name="LoopPill" Style="{StaticResource ClickPill}" Width="28" Height="28" Padding="0" Margin="4,0,0,0"
+                                    CornerRadius="{DynamicResource R6}"
+                                    MouseLeftButtonDown="LoopBtn_Click" MouseRightButtonDown="LoopBtn_RightClick"
+                                    ToolTip="循环模式：左键开关循环，右键选整段 / 智能 / 单次">
+                                <TextBlock x:Name="LoopIcon" Text="&#xE8EE;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+
+                            <Border x:Name="AutoPlayBtn" Style="{StaticResource ClickPill}" Width="28" Height="28" Padding="0" Margin="4,0,0,0"
+                                    CornerRadius="{DynamicResource R6}"
+                                    MouseLeftButtonDown="AutoPlayBtn_Click"
+                                    ToolTip="选取自动播放：开">
+                                <TextBlock x:Name="AutoPlayIcon" Text="&#xEB9D;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                           Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- 中段：播放速度（變速變調 20%–500%）+ 音量 + 時間 -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <TextBlock Text="&#xE916;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                       Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"
+                                       ToolTip="播放速度与音调（慢 5x – 快 5x）"/>
+                            <Border x:Name="SpeedTrack" Width="84" Height="16" Background="Transparent" Cursor="Hand"
+                                    VerticalAlignment="Center" Margin="4,0,0,0"
+                                    ToolTip="播放速度（20%–500%，加快音调升高；双击恢复 100%）"
+                                    MouseLeftButtonDown="Speed_MouseDown" MouseMove="Speed_MouseMove" MouseLeftButtonUp="Speed_MouseUp">
+                                <Grid>
+                                    <Border Height="3" CornerRadius="{DynamicResource R4}" Background="{DynamicResource PanelBorder}"
+                                            VerticalAlignment="Center"/>
+                                    <Border Width="1" Height="8" Background="{DynamicResource TextTertiary}"
+                                            HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.5"/>
+                                    <Border x:Name="SpeedFill" Height="3" CornerRadius="{DynamicResource R4}" Width="42"
+                                            Background="{DynamicResource Accent}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <Ellipse x:Name="SpeedThumb" Width="10" Height="10" Fill="{DynamicResource TextPrimary}"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="SpeedText" Text="100%" MinWidth="36" Margin="4,0,0,0" Cursor="Hand"
+                                       VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas" FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextSecondary}" ToolTip="点击恢复 100%"
+                                       MouseLeftButtonDown="SpeedReset_Click"/>
+
+                            <TextBlock x:Name="VolIcon" Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontSide}"
+                                       Margin="8,0,0,0" Foreground="{DynamicResource TextTertiary}" VerticalAlignment="Center"
+                                       Cursor="Hand" ToolTip="静音 / 恢复音量" MouseLeftButtonDown="VolIcon_Click"/>
+                            <Border x:Name="VolTrack" Width="74" Height="16" Background="Transparent" Cursor="Hand"
+                                    VerticalAlignment="Center" Margin="4,0,0,0" ToolTip="试听音量"
+                                    MouseLeftButtonDown="Vol_MouseDown" MouseMove="Vol_MouseMove" MouseLeftButtonUp="Vol_MouseUp">
+                                <Grid>
+                                    <Border Height="3" CornerRadius="{DynamicResource R4}" Background="{DynamicResource PanelBorder}"
+                                            VerticalAlignment="Center"/>
+                                    <Border x:Name="VolFill" Height="3" CornerRadius="{DynamicResource R4}" Width="60"
+                                            Background="{DynamicResource TextSecondary}"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <Ellipse x:Name="VolThumb" Width="10" Height="10" Fill="{DynamicResource TextPrimary}"
+                                             HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="VolText" Text="85%" MinWidth="36" Margin="4,0,0,0"
+                                       VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas" FontSize="{DynamicResource FontCardMeta}"
+                                       Foreground="{DynamicResource TextSecondary}" ToolTip="当前试听音量"/>
+
+                            <TextBlock x:Name="PlayerTime" Text="00:00.00 / 00:00.00" Margin="8,0,0,0"
+                                       VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas" FontSize="{DynamicResource FontSide}"
+                                       Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+
+                        <!-- 右側：直投 DAW、去靜音、找相似、AI 狀態、輸出設備、右側欄開關 -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="SpotDawPill" Style="{StaticResource ClickPill}" Height="26" Margin="0,0,8,0"
+                                    MouseLeftButtonDown="SpotDawPill_Click"
+                                    MouseRightButtonDown="SpotDawPill_RightClick"
+                                    ToolTip="一键直投到 DAW（快捷键 F；左键立即直投，右键切换 REAPER / Cubase 与模式）">
+                                <TextBlock x:Name="SpotDawText" Text="直投 DAW" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontSide}"/>
+                            </Border>
+                            <Border x:Name="TrimSilencePill" Style="{StaticResource ClickPill}" Height="26" Margin="0,0,8,0"
+                                    MouseLeftButtonDown="TrimSilencePill_Click"
+                                    MouseRightButtonDown="TrimSilencePill_RightClick"
+                                    ToolTip="拖出 / 复制时自动去头尾静音：关（左键开关，右键选门槛或框选当前音档）">
+                                <TextBlock x:Name="TrimSilenceText" Text="去静音" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontSide}"/>
+                            </Border>
+                            <Border x:Name="PlayerFindSimilarBtn" Style="{StaticResource ClickPill}" Height="26" Margin="0,0,8,0"
+                                    ToolTip="以当前整个音档找相似（开新分页）"
+                                    MouseLeftButtonDown="PlayerFindSimilar_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}"
+                                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="PlayerFindSimilarText" Text="找相似" Margin="4,0,0,0"
+                                               Style="{StaticResource FlatText}" FontSize="{DynamicResource FontSide}"/>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="SemanticPill" Style="{StaticResource ClickPill}" Height="26" Margin="0,0,8,0"
+                                    Visibility="Collapsed" MouseLeftButtonDown="SemanticPill_Click"
+                                    MouseRightButtonDown="SemanticPill_RightClick"
+                                    ToolTip="语义索引：左键开始/暂停，右键更多">
+                                <TextBlock x:Name="SemanticText" Text="语义 0%" Style="{StaticResource FlatText}"
+                                           FontSize="{DynamicResource FontSide}"/>
+                            </Border>
+                            <Border x:Name="DevicePill" Style="{StaticResource ClickPill}" Height="26"
+                                    ToolTip="选择试听输出设备"
+                                    MouseLeftButtonDown="Device_Click">
+                                <TextBlock x:Name="DeviceText" Text="扬声器 · 默认" Style="{StaticResource FlatText}" FontSize="{DynamicResource FontSide}"
+                                           MaxWidth="130" TextTrimming="CharacterEllipsis"/>
+                            </Border>
+                            <Border x:Name="DetailToggleBtn" Style="{StaticResource ClickPill}"
+                                    Margin="8,0,0,0" ToolTip="显示 / 收起右侧面板（Ctrl+D）"
+                                    MouseLeftButtonDown="DetailToggle_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="侧栏" Style="{StaticResource Pill.Text}"/>
+                                    <Border x:Name="DetailToggleFill" Width="2" Height="10" Margin="8,0,0,0"
+                                            CornerRadius="{DynamicResource R2}" VerticalAlignment="Center"
+                                            Background="{DynamicResource TextSecondary}" Opacity="0.35"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 指针跟随高光：跟着鼠标的径向光斑，不吃点击 -->
+        <Ellipse x:Name="PointerGlow" Width="105" Height="105" Opacity="0" IsHitTestVisible="False"
+                 HorizontalAlignment="Left" VerticalAlignment="Top"
+                 Fill="{DynamicResource PointerGlowBrush}">
+            <Ellipse.RenderTransform>
+                <TranslateTransform x:Name="PointerGlowShift" X="-500" Y="-500"/>
+            </Ellipse.RenderTransform>
+        </Ellipse>
+        <!-- Toast：轻提示（收藏、打标、扫描完成…），2 秒后自己淡出，不挡鼠标 -->
+
+            <!-- 拖动预览层：效果卡片拖拽时的"影子"放这里（窗口内图层，不受 Popup 渲染问题影响） -->
+            <Canvas x:Name="DragLayer" Panel.ZIndex="{x:Static svc:ZLayers.DragGhost}"
+                    IsHitTestVisible="False" Visibility="Collapsed"/>
+
+        <!-- v1.0.4：操作提示统一在**顶部**居中弹出（以前在底部，容易被列表和浮动按钮挡住） -->
+    <Border x:Name="Toast" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
+                Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
+                CornerRadius="{DynamicResource R10}" Padding="8" Opacity="0" Visibility="Collapsed" IsHitTestVisible="True"
+                Panel.ZIndex="{x:Static svc:ZLayers.Hint}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.45" Color="Black"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="ToastText" FontSize="{DynamicResource FontCard}" Foreground="{DynamicResource TextPrimary}"
+                           VerticalAlignment="Center"/>
+                <Border x:Name="ToastUndo" Margin="8,0,0,0" Padding="4" CornerRadius="{DynamicResource R4}"
+                        Background="Transparent" Cursor="Hand" Visibility="Collapsed"
+                        MouseLeftButtonDown="ToastUndo_Click">
+                    <TextBlock x:Name="ToastUndoText" Text="撤销" FontSize="{DynamicResource FontCard}"
+                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
+
+
+
+
+
+
+
+
+
+
+
+
+

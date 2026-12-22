@@ -1,0 +1,53 @@
+<Window x:Class="SoundVault.App.Dialogs.ExportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="音匣 · 导出" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Width="520" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" ResizeMode="NoResize"
+        FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+
+    <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource PanelBorder}"
+            BorderThickness="1" CornerRadius="{DynamicResource R12}" Padding="12,8" Margin="8"
+            MouseLeftButtonDown="Root_MouseDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.5" Color="Black"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <TextBlock x:Name="TitleText" FontSize="{DynamicResource FontInput}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimary}"/>
+
+            <TextBlock Text="文件命名" FontSize="{DynamicResource FontDetailSmall}" Margin="0,8" Foreground="{DynamicResource TextSecondary}"/>
+            <Border Height="30" MinWidth="72" CornerRadius="{DynamicResource R8}" Background="{DynamicResource SearchBg}"
+                    BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" Padding="8,0">
+                <TextBox x:Name="TemplateBox" Background="Transparent" BorderThickness="0" FontSize="{DynamicResource FontCard}"
+                         Foreground="{DynamicResource TextPrimary}" VerticalContentAlignment="Center"
+                         CaretBrush="{DynamicResource Accent}"/>
+            </Border>
+            <TextBlock Text="可用：{n:00} 序号 · {name} 名称 · {index} 原编号 · {dur} 时长 · {sr} 采样率 · {ch} 声道 · {lib} 库名"
+                       FontSize="{DynamicResource FontCardMeta}" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextTertiary}"/>
+            <TextBlock x:Name="PreviewText" FontSize="{DynamicResource FontDetailSmall}" Margin="0,8,0,0"
+                       Foreground="{DynamicResource TextSecondary}"/>
+
+            <!-- 保留目录结构 -->
+            <CheckBox x:Name="KeepBox" Content="保留原来的文件夹结构" Margin="0,8,0,0" FontSize="{DynamicResource FontSide}"
+                      Focusable="False" Foreground="{DynamicResource TextSecondary}">
+            </CheckBox>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Border Height="30" MinWidth="72" CornerRadius="{DynamicResource R8}" Padding="8,0" Margin="0,0,8,0" Cursor="Hand"
+                        Background="Transparent" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
+                        MouseLeftButtonDown="Cancel_Click">
+                    <TextBlock Text="取消" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Border>
+                <Border Height="30" MinWidth="72" CornerRadius="{DynamicResource R8}" Padding="8,0" Cursor="Hand"
+                        Background="{DynamicResource Accent}" MouseLeftButtonDown="Ok_Click">
+                    <TextBlock Text="开始导出" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
+

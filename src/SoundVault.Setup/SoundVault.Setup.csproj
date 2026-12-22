@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0</Version>
+    <Product>音匣 SoundVault 安装程序</Product>
+    <AssemblyName>音匣安装包</AssemblyName>
+    <RootNamespace>SoundVault.Setup</RootNamespace>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\logo-256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- v1.0.4.4：内嵌整个程序文件夹的 zip（装出来是文件夹，不是一个 76MB 单文件） -->
+    <EmbeddedResource Include="..\..\_local\build\payload.zip"
+                      LogicalName="SoundVault.Payload.zip"
+                      Condition="Exists('..\..\_local\build\payload.zip')" />
+  </ItemGroup>
+
+</Project>

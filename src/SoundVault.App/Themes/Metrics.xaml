@@ -1,0 +1,90 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- ============================================================
+         音匣 UI 唯一来源 · 尺寸层（与皮肤无关）
+         规范：音匣-UI规范v2.md §2.2
+         规则：业务 XAML / C# 里不许再出现 FontSize="数字"、自由 Margin、
+                CornerRadius="数字"、Duration="0:0:0.x"
+         ============================================================ -->
+
+    <!-- ============ 一、字号阶梯（9 个 token） ============ -->
+    <sys:Double x:Key="FontCardMeta">10</sys:Double>       <!-- 角标 / 微元数据 -->
+    <sys:Double x:Key="FontListMeta">10</sys:Double>       <!-- 列表元数据 -->
+    <sys:Double x:Key="FontListBadge">9</sys:Double>       <!-- 列表 AI 蓝字标注 -->
+    <sys:Double x:Key="FontDetailSmall">10.5</sys:Double>  <!-- 详情小字 -->
+    <sys:Double x:Key="FontSide">11.5</sys:Double>         <!-- 侧栏 -->
+    <sys:Double x:Key="FontList">11.5</sys:Double>         <!-- 列表正文 -->
+    <sys:Double x:Key="FontDetail">11.5</sys:Double>       <!-- 详情正文 -->
+    <sys:Double x:Key="FontCard">13</sys:Double>           <!-- 卡片主值 / 正文基准 -->
+    <sys:Double x:Key="FontInput">14</sys:Double>          <!-- 输入值 / 弹窗标题 -->
+    <sys:Double x:Key="FontSection">16</sys:Double>        <!-- 分区标题 -->
+    <sys:Double x:Key="FontTitle">18</sys:Double>          <!-- 页面/弹窗大标题 -->
+    <sys:Double x:Key="FontPage">22</sys:Double>           <!-- 页级标题（极少用） -->
+    <FontWeight x:Key="AssetNameFontWeight">Normal</FontWeight>
+
+    <!-- 行高（4 档） -->
+    <sys:Double x:Key="LineBody">20</sys:Double>
+    <sys:Double x:Key="LineTight">18</sys:Double>
+    <sys:Double x:Key="LineCard">22</sys:Double>
+    <sys:Double x:Key="LinePara">24</sys:Double>
+
+    <!-- ============ 二、间距阶梯（4px 基线） ============ -->
+    <sys:Double x:Key="S1">4</sys:Double>
+    <sys:Double x:Key="S2">8</sys:Double>
+    <sys:Double x:Key="S3">12</sys:Double>
+    <sys:Double x:Key="S4">16</sys:Double>
+    <sys:Double x:Key="S5">20</sys:Double>
+    <sys:Double x:Key="S6">24</sys:Double>
+    <sys:Double x:Key="S7">2</sys:Double>   <!-- 半档：图标与文字之间的微距 -->
+
+    <!-- 常用 Thickness 预设 -->
+    <Thickness x:Key="Pad.Btn">12,0</Thickness>
+    <Thickness x:Key="Pad.BtnIcon">0</Thickness>
+    <Thickness x:Key="Pad.Input">10,0</Thickness>
+    <Thickness x:Key="Pad.Card">12</Thickness>
+    <Thickness x:Key="Pad.Panel">16</Thickness>
+    <Thickness x:Key="Pad.Dialog">24</Thickness>
+    <Thickness x:Key="Pad.Row">8,0</Thickness>
+    <Thickness x:Key="Pad.SideRow">8,0</Thickness>
+    <Thickness x:Key="Gap.H">8,0,0,0</Thickness>
+    <Thickness x:Key="Gap.H2">0,0,8,0</Thickness>
+    <Thickness x:Key="Stack.12">0,12,0,0</Thickness>
+    <Thickness x:Key="Stack.16">0,16,0,0</Thickness>
+    <Thickness x:Key="Stack.20">0,20,0,0</Thickness>
+
+    <!-- ============ 三、圆角阶梯（补 R2/R4；R6–R12 在皮肤里） ============ -->
+    <CornerRadius x:Key="R2">2</CornerRadius>
+    <CornerRadius x:Key="R4">4</CornerRadius>
+
+    <!-- ============ 四、控件高度（4 档） ============ -->
+    <sys:Double x:Key="H.Control">26</sys:Double>   <!-- 页内小控件 -->
+    <sys:Double x:Key="H.Field">28</sys:Double>     <!-- 输入框 / 页内主按钮 -->
+    <sys:Double x:Key="H.Dialog">30</sys:Double>    <!-- 弹窗按钮 -->
+    <sys:Double x:Key="H.Row">32</sys:Double>       <!-- 列表行 -->
+
+    <!-- ============ 五、动效时长（4 档） ============ -->
+    <Duration x:Key="Dur.Fast">0:0:0.15</Duration>
+    <Duration x:Key="Dur.Base">0:0:0.2</Duration>
+    <Duration x:Key="Dur.Slow">0:0:0.32</Duration>
+    <Duration x:Key="Dur.Slower">0:0:0.45</Duration>
+
+    <!-- ============ 六、阴影（3 档） ============ -->
+    <DropShadowEffect x:Key="Shadow.Float" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.28" Color="Black"/>
+    <DropShadowEffect x:Key="Shadow.Popup" BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.4" Color="Black"/>
+    <DropShadowEffect x:Key="Shadow.Dialog" BlurRadius="32" ShadowDepth="10" Direction="270" Opacity="0.5" Color="Black"/>
+
+    <!-- ============ 七、既有尺寸键（从 App.xaml 迁入，保持唯一来源） ============ -->
+    <sys:Double x:Key="RowHeight">46</sys:Double>
+    <Thickness x:Key="ListRowMargin">0,2</Thickness>
+    <sys:Double x:Key="ListWaveHeight">28</sys:Double>
+    <sys:Double x:Key="SidebarRowHeight">26</sys:Double>
+    <Thickness x:Key="SidebarRowMargin">0,1</Thickness>
+    <sys:Double x:Key="CardHeight">156</sys:Double>
+    <sys:Double x:Key="CardCellHeight">172</sys:Double>
+    <!-- 子資料夾卡片：貼合名稱字高，隨卡片字級於 ApplyUiMetrics 重算 -->
+    <sys:Double x:Key="FolderCardHeight">20</sys:Double>
+    <sys:Double x:Key="FolderCellHeight">28</sys:Double>
+
+</ResourceDictionary>

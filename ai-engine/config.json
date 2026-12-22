@@ -1,0 +1,6 @@
+{
+  "lib_root": "D:\\SoundLibrary",
+  "index_dir": "index_full",
+  "clap2_model": "hf-hub:laion/clap2-large-audioxl-s1B",
+  "port": 17860
+}

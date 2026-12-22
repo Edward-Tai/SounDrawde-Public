@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>1.0</Version>
+    <Product>音匣 SoundVault</Product>
+    <AssemblyTitle>音匣 SoundVault</AssemblyTitle>
+      <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 1.0.4.5：核心库抽出去（索引/语义/指纹/CLAP/词表/日志/路径），App 只做界面与外壳 -->
+    <ProjectReference Include="..\SoundVault.Core\SoundVault.Core.csproj" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\logo-256.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="TinyPinyin.Net" Version="1.0.2" />
+    <PackageReference Include="XamlMcp.Wpf" Version="1.0.0-preview.3" Condition="'$(Configuration)' == 'Debug'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="MainWindow.CollectionProbe.cs;MainWindow.FilterProbe.cs;MainWindow.FxProbe.cs;MainWindow.FxShot.cs;MainWindow.NavProbe.cs;MainWindow.ReverseProbe.cs;MainWindow.ShotMode.cs;MainWindow.TabNavProbe.cs;MainWindow.TabsProbe.cs;MainWindow.TagHeightProbe.cs;MainWindow.UpdateDownloadProbe.cs;Controls\SpectrumView.cs" />
+  </ItemGroup>
+
+</Project>

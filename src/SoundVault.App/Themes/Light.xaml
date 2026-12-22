@@ -1,0 +1,93 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- ===== 浅色 token ===== -->
+      <!-- 鼠标光晕（浅色：墨色，白底上白光是看不见的） -->
+    <RadialGradientBrush x:Key="PointerGlowBrush">
+        <GradientStop Offset="0" Color="#7A38BDF8"/>
+        <GradientStop Offset="0.5" Color="#3338BDF8"/>
+        <GradientStop Offset="1" Color="#0038BDF8"/>
+    </RadialGradientBrush>
+<SolidColorBrush x:Key="WindowBg"        Color="#FFEAEDF3"/>
+  <SolidColorBrush x:Key="PanelBg"         Color="#B8FFFFFF"/>
+  <SolidColorBrush x:Key="PanelBorder"     Color="#2E000000"/>
+  <SolidColorBrush x:Key="TextPrimary"     Color="#FF12161F"/>
+  <SolidColorBrush x:Key="TextSecondary"   Color="#FF49515F"/>
+  <SolidColorBrush x:Key="TextTertiary"    Color="#FF6E7686"/>
+  <SolidColorBrush x:Key="Accent"          Color="#FF0369A1"/>
+  <SolidColorBrush x:Key="AccentSoft"      Color="#220369A1"/>
+  <SolidColorBrush x:Key="AccentBorder"    Color="#800369A1"/>
+  <SolidColorBrush x:Key="OnPill"        Color="#FF10141B"/>
+  <SolidColorBrush x:Key="OnAccent"        Color="#FFFFFFFF"/>
+  <!-- 按钮悬停叠色：深色皮肤用白光，浅色皮肤用墨色（都不替换底色，只叠一层） -->
+  <SolidColorBrush x:Key="BtnHoverTint" Color="#14000000"/>
+  <SolidColorBrush x:Key="CardBg"          Color="#F2FFFFFF"/>
+  <SolidColorBrush x:Key="CardHover"       Color="#FFF3F6FB"/>
+  <SolidColorBrush x:Key="CardBorder"      Color="#2A000000"/>
+  <SolidColorBrush x:Key="HoverBg"         Color="#66FFFFFF"/>
+  <SolidColorBrush x:Key="Wave"            Color="#80465268"/>
+  <SolidColorBrush x:Key="WavePlayed"      Color="#FF0369A1"/>
+  <SolidColorBrush x:Key="Playhead"        Color="#FF0B1220"/>
+  <SolidColorBrush x:Key="WavePlate"       Color="#0D141E32"/>
+  <SolidColorBrush x:Key="SearchBg"        Color="#D9FFFFFF"/>
+  <SolidColorBrush x:Key="ToolbarBg"       Color="#66FFFFFF"/>
+  <SolidColorBrush x:Key="WindowEdge"      Color="#33000000"/>
+  <SolidColorBrush x:Key="MenuBg"          Color="#FAFFFFFF"/>
+    <SolidColorBrush x:Key="OverlayBg"       Color="#F7FFFFFF"/>
+    <SolidColorBrush x:Key="OverlayBorder"   Color="#22000000"/>
+  <SolidColorBrush x:Key="ScrollThumb"     Color="#33000000"/>
+  <SolidColorBrush x:Key="Divider"         Color="#33000000"/>
+  <SolidColorBrush x:Key="PillHoverBg"     Color="#14000000"/>
+  <SolidColorBrush x:Key="AccentSoftHover" Color="#330369A1"/>
+
+  <Style x:Key="T1" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    <Setter Property="FontSize" Value="12"/>
+  </Style>
+  <Style x:Key="T2" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    <Setter Property="FontSize" Value="12"/>
+  </Style>
+  <Style x:Key="T3" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextTertiary}"/>
+    <Setter Property="FontSize" Value="10.5"/>
+  </Style>
+
+  <Style x:Key="SideRow" TargetType="Border">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="7,0"/>
+  </Style>
+
+  <Style x:Key="Pill" TargetType="Border">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Background" Value="{DynamicResource PanelBg}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Padding" Value="10,0"/>
+  </Style>
+
+    <!-- v1.0.4：浅色主题原来缺这 6 个圆角 key，凡是用 {DynamicResource R8} 的控件在浅色下都取不到值 -->
+    <SolidColorBrush x:Key="PlayDotBg"     Color="#14000000"/>
+  <SolidColorBrush x:Key="CardActiveBg"  Color="#225AAAFE"/>
+  <CornerRadius x:Key="R6">6</CornerRadius>
+    <CornerRadius x:Key="R7">7</CornerRadius>
+    <CornerRadius x:Key="R8">8</CornerRadius>
+    <CornerRadius x:Key="R9">9</CornerRadius>
+    <CornerRadius x:Key="R10">10</CornerRadius>
+    <CornerRadius x:Key="R12">12</CornerRadius>
+    <!-- v1.0.4：语义色 -->
+    <SolidColorBrush x:Key="Danger" Color="#C42B1C"/>
+    <SolidColorBrush x:Key="WarnBg" Color="#B45309"/>
+    <SolidColorBrush x:Key="OnWarn" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="PanelAltBg" Color="#08000000"/>
+    <Color x:Key="ShadowColor">#33000000</Color>
+    <!-- 搜尋命中資料夾標記色（暖琥珀，與選取 AccentSoft 區隔） -->
+    <SolidColorBrush x:Key="SearchHitBg"      Color="#24D97706"/>
+    <SolidColorBrush x:Key="SearchHitHoverBg" Color="#38D97706"/>
+    <SolidColorBrush x:Key="SearchHitBorder"  Color="#CCA16207"/>
+</ResourceDictionary>
+
+

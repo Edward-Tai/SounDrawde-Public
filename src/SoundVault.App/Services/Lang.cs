@@ -1,0 +1,931 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace SoundVault.App.Services;
+
+/// <summary>介面語言：跟隨系統 / 繁體中文 / 简体中文 / English。以簡體中文原文為 key。</summary>
+public static class Lang
+{
+    public const string Auto = "auto", Hans = "zh-Hans", Hant = "zh-Hant", En = "en";
+
+    public static string Current { get; private set; } = Auto;
+
+    public static string Effective
+    {
+        get
+        {
+            if (Current != Auto) return Current;
+            var c = System.Globalization.CultureInfo.CurrentUICulture;
+            if (c.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase))
+                return c.Name.Contains("TW", StringComparison.OrdinalIgnoreCase) || c.Name.Contains("HK", StringComparison.OrdinalIgnoreCase)
+                    || c.Name.Contains("Hant", StringComparison.OrdinalIgnoreCase) ? Hant : Hans;
+            return En;
+        }
+    }
+
+    public static void Set(string? lang) => Current = string.IsNullOrWhiteSpace(lang) ? Auto : lang;
+
+    public static string T(string zh)
+    {
+        if (string.IsNullOrEmpty(zh)) return zh;
+        switch (Effective)
+        {
+            case En: return En_.TryGetValue(zh, out var en) ? en : zh;
+            case Hant: return ToHant(zh);
+            default: return zh;
+        }
+    }
+
+    /// <summary>更新動態文字元件的原文字串並立即套用目前語言。</summary>
+    public static void SetText(TextBlock? tb, string zh)
+    {
+        if (tb is null) return;
+        OriginText.AddOrUpdate(tb, zh);
+        tb.Text = TranslateSmart(zh);
+    }
+
+    // ── 跳過標記（如語言選單選項本身）──────────────────────────
+    public static readonly DependencyProperty SkipProperty =
+        DependencyProperty.RegisterAttached(
+            "Skip",
+            typeof(bool),
+            typeof(Lang),
+            new PropertyMetadata(false));
+
+    public static bool GetSkip(DependencyObject obj) => (bool)obj.GetValue(SkipProperty);
+    public static void SetSkip(DependencyObject obj, bool value) => obj.SetValue(SkipProperty, value);
+
+    // ── 遍歷介面樹換文字（WeakTable 避免記憶體洩漏）──────────
+    private static readonly ConditionalWeakTable<DependencyObject, string> OriginText = new();
+    private static readonly ConditionalWeakTable<DependencyObject, string> OriginTitle = new();
+    private static readonly ConditionalWeakTable<DependencyObject, string> OriginContent = new();
+    private static readonly ConditionalWeakTable<DependencyObject, string> OriginHeader = new();
+    private static readonly ConditionalWeakTable<DependencyObject, string> OriginToolTip = new();
+
+    public static void ApplyToAllWindows()
+    {
+        var app = Application.Current;
+        if (app is null) return;
+        foreach (Window win in app.Windows)
+        {
+            ApplyTo(win);
+        }
+    }
+
+    /// <summary>
+    /// 把介面上的中文換成目前語言。
+    /// 同時走可視樹、邏輯樹、ContextMenu 與 ItemsControl 子項，跳過資料綁定與 TextBox 等輸入欄位。
+    /// </summary>
+    public static int ApplyTo(DependencyObject root)
+    {
+        int n = 0;
+        try
+        {
+            var stack = new Stack<DependencyObject>();
+            var seen = new HashSet<DependencyObject>();
+            stack.Push(root);
+
+            while (stack.Count > 0)
+            {
+                var node = stack.Pop();
+                if (node is null || !seen.Add(node)) continue;
+                if (GetSkip(node)) continue;
+
+                // 跳過使用者編輯區（避免改動搜尋關鍵字、範本或自訂路徑），僅翻 ToolTip
+                if (node is TextBoxBase or PasswordBox)
+                {
+                    if (node is FrameworkElement tbFe && TranslateToolTip(tbFe)) n++;
+                    continue;
+                }
+
+                if (node is Window win && TranslateWindowTitle(win)) n++;
+                if (node is TextBlock tb && TranslateTextBlock(tb, stack, seen)) n++;
+                if (node is Run run && TranslateRun(run)) n++;
+                if (node is ContentControl cc && TranslateContent(cc)) n++;
+                if (node is HeaderedItemsControl hic && TranslateHeader(hic, HeaderedItemsControl.HeaderProperty, () => hic.Header, v => hic.Header = v)) n++;
+                else if (node is HeaderedContentControl hcc && TranslateHeader(hcc, HeaderedContentControl.HeaderProperty, () => hcc.Header, v => hcc.Header = v)) n++;
+                if (node is FrameworkElement fe)
+                {
+                    if (TranslateToolTip(fe)) n++;
+                    if (fe.ContextMenu is { } cm && !seen.Contains(cm))
+                        stack.Push(cm);
+                }
+
+                // 可視子樹
+                if (node is Visual || node is System.Windows.Media.Media3D.Visual3D)
+                {
+                    int count = 0;
+                    try { count = VisualTreeHelper.GetChildrenCount(node); } catch { count = 0; }
+                    for (int i = 0; i < count; i++)
+                    {
+                        try { stack.Push(VisualTreeHelper.GetChild(node, i)); } catch { }
+                    }
+                }
+
+                // 邏輯子樹（模板內容、ContentPresenter 的 Content 等）
+                try
+                {
+                    foreach (var child in LogicalTreeHelper.GetChildren(node))
+                        if (child is DependencyObject d) stack.Push(d);
+                }
+                catch { }
+
+                // ItemsControl 未展開或邏輯子樹未含括的項目（例如 ComboBoxItem、MenuItem）
+                if (node is ItemsControl ic)
+                {
+                    try
+                    {
+                        foreach (var item in ic.Items)
+                            if (item is DependencyObject d) stack.Push(d);
+                    }
+                    catch { }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("语言", "遍历界面失败", ex);
+        }
+
+        if (n > 0 || Environment.GetEnvironmentVariable("SV_LANG_TRACE") == "1")
+            Log.Info("语言", $"applied={n} effective={Effective} current={Current}");
+
+        return n;
+    }
+
+    private static string TranslateSmart(string zh)
+    {
+        var direct = T(zh);
+        if (Effective == En && !string.Equals(direct, zh, StringComparison.Ordinal)) return direct;
+
+        if (Effective == En && EnNorm.TryGetValue(Norm(zh), out var normHit)) return normHit;
+        if (!string.Equals(direct, zh, StringComparison.Ordinal)) return direct;
+
+        foreach (var suffix in new[] { " ↑", " ↓", "…", "...", " " })
+        {
+            if (!zh.EndsWith(suffix, StringComparison.Ordinal)) continue;
+            var core = zh[..^suffix.Length];
+            var hit = T(core);
+            if (!string.Equals(hit, core, StringComparison.Ordinal)) return hit + suffix;
+        }
+        return zh;
+    }
+
+    private static string Norm(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        bool space = false;
+        foreach (var ch in s)
+        {
+            if (ch is (char)10 or (char)13 or (char)9 or (char)32)
+            {
+                if (!space) { sb.Append((char)32); space = true; }
+                continue;
+            }
+            sb.Append(ch);
+            space = false;
+        }
+        return sb.ToString().Trim();
+    }
+
+    private static Dictionary<string, string>? _norm;
+    private static Dictionary<string, string> EnNorm => _norm ??= BuildNorm();
+
+    private static Dictionary<string, string> BuildNorm()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var kv in En_)
+        {
+            var k = Norm(kv.Key);
+            if (!map.ContainsKey(k)) map[k] = kv.Value;
+        }
+        return map;
+    }
+
+    private static bool TranslateStringProperty(
+        DependencyObject obj,
+        DependencyProperty dp,
+        ConditionalWeakTable<DependencyObject, string> table,
+        string? current,
+        Action<string> setter)
+    {
+        try
+        {
+            if (BindingOperations.IsDataBound(obj, dp)) return false;
+            if (string.IsNullOrWhiteSpace(current)) return false;
+
+            if (!table.TryGetValue(obj, out var zh))
+            {
+                zh = current;
+                table.Add(obj, zh);
+            }
+
+            var to = TranslateSmart(zh);
+            if (string.Equals(current, to, StringComparison.Ordinal)) return false;
+
+            setter(to);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private static bool TranslateTextBlock(TextBlock tb, Stack<DependencyObject> stack, HashSet<DependencyObject> seen)
+    {
+        if (BindingOperations.IsDataBound(tb, TextBlock.TextProperty)) return false;
+
+        // 若包含多個 Inline 或非單純文字（例如 Run / Hyperlink），改為逐一處理子節點，避免覆寫格式
+        if (tb.Inlines.Count > 1 || (tb.Inlines.Count == 1 && tb.Inlines.FirstInline is not Run))
+        {
+            foreach (var inline in tb.Inlines)
+                if (!seen.Contains(inline)) stack.Push(inline);
+            return false;
+        }
+
+        return TranslateStringProperty(tb, TextBlock.TextProperty, OriginText, tb.Text, v => tb.Text = v);
+    }
+
+    private static bool TranslateRun(Run run) =>
+        TranslateStringProperty(run, Run.TextProperty, OriginText, run.Text, v => run.Text = v);
+
+    private static bool TranslateWindowTitle(Window win) =>
+        TranslateStringProperty(win, Window.TitleProperty, OriginTitle, win.Title, v => win.Title = v);
+
+    private static bool TranslateContent(ContentControl cc)
+    {
+        if (cc.Content is not string s) return false;
+        return TranslateStringProperty(cc, ContentControl.ContentProperty, OriginContent, s, v => cc.Content = v);
+    }
+
+    private static bool TranslateHeader(DependencyObject obj, DependencyProperty dp, Func<object?> getter, Action<object?> setter)
+    {
+        if (getter() is not string s) return false;
+        return TranslateStringProperty(obj, dp, OriginHeader, s, v => setter(v));
+    }
+
+    private static bool TranslateToolTip(FrameworkElement fe)
+    {
+        if (fe.ToolTip is not string s) return false;
+        return TranslateStringProperty(fe, FrameworkElement.ToolTipProperty, OriginToolTip, s, v => fe.ToolTip = v);
+    }
+
+    // ── 簡轉繁（Windows LCMapStringEx + 台灣慣用語與歧義校正）────
+    private const uint LcmapTraditionalChinese = 0x04000000;
+    private static readonly ConcurrentDictionary<string, string> HantCache = new(StringComparer.Ordinal);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int LCMapStringEx(
+        string? lpLocaleName,
+        uint dwMapFlags,
+        string lpSrcStr,
+        int cchSrc,
+        [Out] char[]? lpDestStr,
+        int cchDest,
+        IntPtr lpVersionInformation,
+        IntPtr lpReserved,
+        IntPtr sortHandle);
+
+    // 長詞優先：先處理台灣慣用語與一簡對多繁歧義（簡體與繁體鍵都納入保護，確保一致）
+    private static readonly (string From, string To)[] TwPreMap = BuildPreMap();
+    private static readonly (string From, string To)[] TwPostMap = BuildPostMap();
+
+    private static (string From, string To)[] BuildPreMap()
+    {
+        var raw = new (string From, string To)[]
+        {
+            // 一簡對多繁歧義（優先於字形轉換，避免 LCMapStringEx 錯選字）
+            ("干湿", "乾濕"), ("干/湿", "乾/濕"), ("干声", "乾聲"), ("湿声", "濕聲"),
+            ("只导出", "只匯出"), ("只建", "只建"), ("只看", "只看"), ("只有", "只有"),
+            ("只能", "只能"), ("只要", "只要"), ("只在", "只在"), ("不只", "不只"),
+            ("只读", "只讀"), ("只写", "只寫"), ("只留", "只留"), ("只剩", "只剩"),
+            ("只是", "只是"), ("只做", "只做"), ("只选", "只選"), ("只按", "只按"),
+            ("只管", "只管"), ("只放", "只放"), ("只负责", "只負責"), ("只占", "只佔"),
+            ("一只", "一隻"), ("几只", "幾隻"), ("两只", "兩隻"), ("双只", "雙隻"),
+            ("恢复", "恢復"), ("复制", "複製"), ("重复", "重複"), ("发现", "發現"),
+            ("发送", "傳送"), ("后台", "背景"), ("后面", "後面"), ("之后", "之後"),
+            ("以后", "以後"), ("然后", "然後"), ("最后", "最後"), ("里面", "裡面"),
+            ("下面", "下面"), ("上面", "上面"), ("界面", "介面"), ("页面", "頁面"),
+            ("表面", "表面"), ("桌面", "桌面"), ("画面", "畫面"), ("回放", "回放"),
+            ("返回", "返回"), ("系统", "系統"), ("标准", "標準"), ("录制", "錄製"),
+            ("控制", "控制"), ("云母", "雲母"), ("其余", "其餘"), ("历史", "歷史"),
+            ("联系", "聯絡"), ("支持", "支援"), ("支持作者", "贊助作者"),
+            ("皇后", "皇后"), ("后", "後"),
+            ("公里", "公里"), ("英里", "英里"), ("里", "裡"),
+            ("怎么", "怎麼"), ("什么", "什麼"), ("这么", "這麼"), ("那么", "那麼"),
+            ("准备", "準備"), ("校准", "校準"), ("准确", "準確"),
+            ("关系", "關係"), ("遍历", "遍歷"), ("合并", "合併"), ("并且", "並且"),
+            ("计划", "計畫"), ("范围", "範圍"), ("规范", "規範"),
+            ("冲突", "衝突"), ("缓冲", "緩衝"), ("冲击", "衝擊"),
+            ("导致", "導致"), ("占用", "佔用"), ("占比", "佔比"), ("独占", "獨佔"),
+            ("多余", "多餘"), ("剩余", "剩餘"),
+            ("索引库", "索引庫"), ("素材库", "素材庫"), ("音效库", "音效庫"), ("效果库", "效果庫"),
+
+            // 台灣常用軟體／音訊詞彙
+            ("开机自启", "開機自動啟動"),
+            ("平滑滚动", "平滑捲動"),
+            ("取消勾选", "取消勾選"),
+            ("全局快捷键", "全域快捷鍵"),
+            ("全部恢复默认", "全部恢復預設"),
+            ("恢复此项默认", "恢復此項預設"),
+            ("恢复默认快捷键", "恢復預設快捷鍵"),
+            ("清除此键位", "清除此鍵位"),
+            ("设为 Esc", "設為 Esc"),
+            ("坚持修改", "堅持修改"),
+            ("快捷键冲突", "快捷鍵衝突"),
+            ("未设置", "未設定"),
+            ("主键", "主鍵"),
+            ("副键", "副鍵"),
+            ("键位", "鍵位"),
+            ("标签页", "分頁"),
+            ("上一页", "上一頁"),
+            ("下一页", "下一頁"),
+            ("鼠标下侧键", "滑鼠下側鍵"),
+            ("鼠标上侧键", "滑鼠上側鍵"),
+            ("浏览历史", "瀏覽歷史"),
+            ("浏览记录", "瀏覽記錄"),
+            ("全部搜索结果", "全部搜尋結果"),
+            ("带色块的文件夹", "帶色塊的資料夾"),
+            ("中没有匹配", "中沒有符合"),
+            ("文件名粗字体", "檔名粗字體"),
+            ("文件名", "檔名"),
+            ("字段", "欄位"),
+            ("标题栏", "標題列"),
+            ("钉选", "釘選"),
+            ("重设", "重設"),
+            ("显示/隐藏与自定义列表字段", "顯示／隱藏與自訂列表欄位"),
+            ("至少保留一列显示", "至少保留一欄顯示"),
+            ("选取自动播放：开（点击或键盘浏览时立即试听）", "選取自動播放：開（點擊或鍵盤瀏覽時立即試聽）"),
+            ("选取自动播放：关（点击或键盘浏览时仅加载波形，按空格键播放）", "選取自動播放：關（點擊或鍵盤瀏覽時僅載入波形，按空白鍵播放）"),
+            ("选取自动播放：开", "選取自動播放：開"),
+            ("播放速度", "播放速度"),
+            ("波形缩放", "波形縮放"),
+            ("选区", "選區"),
+            ("双击恢复", "雙擊恢復"),
+            ("点击恢复 100%", "點擊恢復 100%"),
+            ("点选或拖放外部音档搜相似", "點選或拖放外部音檔搜相似"),
+            ("选区找相似", "選區找相似"),
+            ("参考音源", "參考音源"),
+            ("相似度", "相似度"),
+            ("请选择音频文件", "請選擇音檔"),
+            ("开新分页", "開新分頁"),
+            ("选择外部音档以声搜声", "選擇外部音檔以聲搜聲"),
+            ("双栏对照", "雙欄對照"),
+            ("双模融合", "雙模融合"),
+            ("双模共识", "雙模共識"),
+            ("最佳段", "最佳段"),
+            ("全部音档", "全部音檔"),
+            ("正在载入全部音档…", "正在載入全部音檔…"),
+            ("载入期间可以先浏览左侧目录、收藏或群组。", "載入期間可以先瀏覽左側目錄、收藏或群組。"),
+            ("正在载入…", "正在載入…"),
+            ("正在准备搜索…", "正在準備搜尋…"),
+            ("目前还没有公开发布的版本", "目前還沒有公開發布的版本"),
+            ("首次搜索需要先载入全部音档，完成后会自动列出结果。", "首次搜尋需要先載入全部音檔，完成後會自動列出結果。"),
+            ("目前无选取任何库", "目前無選取任何庫"),
+            ("点选左侧目录、收藏、群组或 UCS 中的任意项目，即可开启新分页浏览。", "點選左側目錄、收藏、群組或 UCS 中的任意項目，即可開啟新分頁瀏覽。"),
+            ("拖动调整播放区高度，双击恢复", "拖動調整播放區高度，雙擊恢復"),
+            ("向量", "向量"),
+            ("关键字", "關鍵字"),
+            ("简中", "簡中"),
+            ("定位", "定位"),
+            ("尚未建立 CLAP2 索引", "尚未建立 CLAP2 索引"),
+            ("快捷键", "快捷鍵"),
+            ("热键", "快速鍵"),
+            ("文件夹", "資料夾"),
+            ("文件", "檔案"),
+            ("音频", "音訊"),
+            ("视频", "影片"),
+            ("设置", "設定"),
+            ("常规", "一般"),
+            ("默认", "預設"),
+            ("预设", "預設"),
+            ("窗口", "視窗"),
+            ("鼠标", "滑鼠"),
+            ("托盘", "系統匣"),
+            ("搜索", "搜尋"),
+            ("检索", "檢索"),
+            ("保存", "儲存"),
+            ("清空", "清除"),
+            ("加载", "載入"),
+            ("导出", "匯出"),
+            ("导入", "匯入"),
+            ("新建", "新增"),
+            ("创建", "建立"),
+            ("粘贴", "貼上"),
+            ("剪切", "剪下"),
+            ("撤销", "復原"),
+            ("重命名", "重新命名"),
+            ("刷新", "重新整理"),
+            ("重启", "重新啟動"),
+            ("软件", "軟體"),
+            ("硬件", "硬體"),
+            ("网络", "網路"),
+            ("质量", "品質"),
+            ("采样率", "取樣率"),
+            ("位深", "位元深度"),
+            ("单声道", "單聲道"),
+            ("立体声", "立體聲"),
+            ("归一化", "正規化"),
+            ("悬停", "懸停"),
+            ("滚轮", "滾輪"),
+            ("主色", "主題色"),
+            ("强调色", "強調色"),
+            ("点击", "點擊"),
+            ("双击", "雙擊"),
+            ("右键", "右鍵"),
+            ("拖拽", "拖曳"),
+            ("拖入", "拖入"),
+            ("信息", "資訊"),
+            ("元信息", "中繼資料"),
+            ("元数据", "中繼資料"),
+            ("数据", "資料"),
+            ("缓存", "快取"),
+            ("日志", "記錄檔"),
+            ("路径", "路徑"),
+            ("模板", "範本"),
+            ("供应商", "供應商"),
+            ("语义", "語意"),
+            ("智能", "智慧"),
+            ("群组", "群組"),
+            ("赞赏", "贊助"),
+            ("帮助", "說明"),
+            ("关于", "關於"),
+            ("反馈", "意見回饋"),
+            ("自定义", "自訂"),
+            ("时间", "時間"),
+            ("关掉", "關閉"),
+            ("打开", "開啟"),
+            ("查看", "檢視"),
+            ("显示", "顯示"),
+            ("隐藏", "隱藏"),
+            ("选中", "選取"),
+            ("勾选", "勾選"),
+            ("全选", "全選"),
+            ("预览", "預覽"),
+            ("试听", "試聽"),
+            ("播放头", "播放頭"),
+            ("静音", "靜音"),
+            ("循环", "循環"),
+            ("效果台", "效果台"),
+            ("混响", "殘響"),
+            ("压缩", "壓縮"),
+            ("限幅", "限制器"),
+            ("失真", "破音"),
+            ("旋钮", "旋鈕"),
+            ("灵敏度", "靈敏度"),
+            ("药丸", "膠囊"),
+            ("滚动", "捲動"),
+            ("居中", "置中"),
+            ("居左", "靠左"),
+            ("居右", "靠右"),
+            ("推荐", "推薦"),
+            ("便携", "可攜"),
+            ("安装包", "安裝程式"),
+            ("关联", "關聯"),
+            ("拷贝", "複製"),
+            ("覆盖", "覆蓋"),
+            ("跳过", "略過"),
+            ("占位符", "預留位置"),
+            ("字节", "位元組"),
+            ("字符", "字元"),
+            ("字符串", "字串"),
+            ("命令行", "命令列"),
+            ("线程", "執行緒"),
+            ("内存", "記憶體"),
+            ("硬盘", "硬碟"),
+            ("磁盘", "磁碟"),
+            ("当前", "目前"),
+            ("其它", "其他"),
+            ("麦克风", "麥克風"),
+            ("扬声器", "喇叭"),
+            ("耳机", "耳機"),
+            ("声卡", "音效卡"),
+            ("插件", "外掛"),
+            ("驱动", "驅動程式"),
+            ("音量", "音量"),
+            ("响度", "響度"),
+            ("阈值", "門檻值"),
+            ("门限", "門檻"),
+            ("声道", "聲道"),
+            ("波形", "波形"),
+            ("频谱", "頻譜"),
+            ("包络", "波封"),
+            ("瞬态", "暫態"),
+            ("尾音", "尾韻"),
+            ("切片", "切片"),
+            ("入点", "入點"),
+            ("出点", "出點"),
+            ("素材", "素材"),
+            ("全库", "全庫"),
+            ("跨库", "跨庫"),
+            ("库名", "庫名"),
+            ("新建库", "新增素材庫"),
+            ("重命名库", "重新命名素材庫"),
+            ("移除这个库", "移除這個素材庫"),
+            ("素材库", "素材庫"),
+            ("索引库", "索引庫"),
+            ("音效库", "音效庫"),
+            ("回收站", "資源回收筒"),
+            ("哈希", "雜湊"),
+            ("资源管理器", "檔案總管"),
+            ("云盘", "雲端硬碟"),
+            ("同步夹", "同步夾"),
+            ("跨机同步", "跨機同步"),
+            ("手动元数据", "手動元資料"),
+            ("已保存搜索", "已儲存搜尋"),
+            ("同步数据", "同步資料"),
+            ("同步文件", "同步檔案"),
+            ("初始同步文件", "初始同步檔案"),
+            ("尚未建立", "尚未建立"),
+            ("未勾选", "未勾選"),
+            ("已勾选", "已勾選"),
+            ("挂载", "掛載"),
+            ("变动与关闭", "變動與關閉"),
+            ("外接硬盘", "外接硬碟"),
+            ("索引", "索引"),
+            ("标签", "標籤"),
+            ("评分", "評分"),
+            ("分类", "分類"),
+            ("目录", "目錄"),
+            ("弹窗", "彈窗"),
+            ("浮窗", "浮動視窗"),
+            ("侧栏", "側邊欄"),
+            ("顶栏", "頂部欄"),
+            ("底栏", "底部欄"),
+            ("工具栏", "工具列"),
+            ("详情栏", "詳細資訊欄"),
+            ("菜单", "選單"),
+            ("下拉", "下拉"),
+            ("按钮", "按鈕"),
+            ("输入框", "輸入框"),
+            ("复选框", "核取方塊"),
+            ("单选", "單選"),
+            ("滑块", "滑桿"),
+            ("滑杆", "滑桿"),
+            ("页签", "分頁"),
+            ("分页", "分頁"),
+            ("视图", "檢視"),
+            ("卡片", "卡片"),
+            ("列表", "清單"),
+            ("空态", "空狀態"),
+            ("提示", "提示"),
+            ("警告", "警告"),
+            ("错误", "錯誤"),
+            ("失败", "失敗"),
+            ("成功", "成功"),
+            ("完成", "完成"),
+            ("取消", "取消"),
+            ("确定", "確定"),
+            ("应用", "套用"),
+            ("关闭", "關閉"),
+            ("退出", "結束"),
+            ("下载", "下載"),
+            ("上传", "上傳"),
+            ("更新", "更新"),
+            ("检查", "檢查"),
+            ("诊断", "診斷"),
+            ("导出范围", "匯出範圍"),
+            ("新手引导", "新手引導"),
+            ("本地", "本機"),
+            ("云端", "雲端"),
+            ("在线", "線上"),
+            ("离线", "離線"),
+            ("版权", "版權"),
+            ("清洗", "清理"),
+            ("规则", "規則"),
+            ("匹配", "符合"),
+            ("排序", "排序"),
+            ("升序", "遞增"),
+            ("降序", "遞減"),
+            ("倒序", "遞減"),
+            ("正序", "遞增"),
+            ("缩放", "縮放"),
+            ("圆角", "圓角"),
+            ("透明", "透明"),
+            ("深度", "深度"),
+            ("图标", "圖示"),
+            ("字体", "字型"),
+            ("字号", "字級"),
+            ("行高", "行高"),
+            ("间距", "間距"),
+            ("比例", "比例"),
+            ("账号", "帳號"),
+            ("密码", "密碼"),
+            ("密钥", "金鑰"),
+            ("连接", "連線"),
+            ("超时", "逾時"),
+            ("重试", "重試"),
+            ("禁用", "停用"),
+            ("启用", "啟用"),
+            ("开启", "開啟"),
+            ("只", "只"),
+        };
+
+        return raw
+            .DistinctBy(x => x.From)
+            .OrderByDescending(x => x.From.Length)
+            .ToArray();
+    }
+
+    private static (string From, string To)[] BuildPostMap()
+    {
+        var raw = new (string From, string To)[]
+        {
+            // 避免「只」被 LCMapStringEx 錯轉為「隻」
+            ("隻", "只"),
+            ("一隻", "一隻"),
+            ("幾隻", "幾隻"),
+            ("兩隻", "兩隻"),
+            ("雙隻", "雙隻"),
+            // 常見 LCMapStringEx 一簡多繁後補校正
+            ("幹濕", "乾濕"),
+            ("幹聲", "乾聲"),
+            ("恢複", "恢復"),
+            ("複制", "複製"),
+            ("重覆", "重複"),
+            ("裏", "裡"),
+            ("雲", "雲"),
+            ("臺", "台"),
+            ("後台", "背景"),
+            ("後臺", "背景"),
+            ("文件夾", "資料夾"),
+            ("檔案夾", "資料夾"),
+            ("資料庫夾", "資料夾"),
+            ("音訊卡", "音效卡"),
+            ("快捷鍵", "快捷鍵"),
+            ("默認", "預設"),
+            ("設置", "設定"),
+            ("窗口", "視窗"),
+            ("鼠標", "滑鼠"),
+            ("托盤", "系統匣"),
+            ("導出", "匯出"),
+            ("導入", "匯入"),
+            ("保存", "儲存"),
+            ("檢索", "檢索"),
+            ("搜索", "搜尋"),
+            ("日誌", "記錄檔"),
+            ("緩存", "快取"),
+            ("數據", "資料"),
+            ("信息", "資訊"),
+        };
+
+        return raw
+            .DistinctBy(x => x.From)
+            .OrderByDescending(x => x.From.Length)
+            .ToArray();
+    }
+
+    private static string ReplaceAll(string s, (string From, string To)[] map)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        var sb = new StringBuilder(s.Length);
+        int i = 0;
+        while (i < s.Length)
+        {
+            bool matched = false;
+            foreach (var (from, to) in map)
+            {
+                if (i + from.Length <= s.Length &&
+                    string.CompareOrdinal(s, i, from, 0, from.Length) == 0)
+                {
+                    sb.Append(to);
+                    i += from.Length;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched)
+            {
+                sb.Append(s[i]);
+                i++;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string WinToTraditional(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        try
+        {
+            int len = LCMapStringEx("zh-TW", LcmapTraditionalChinese, s, s.Length, null, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (len <= 0) return s;
+            var buf = new char[len];
+            int ok = LCMapStringEx("zh-TW", LcmapTraditionalChinese, s, s.Length, buf, buf.Length, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            return ok > 0 ? new string(buf, 0, ok) : s;
+        }
+        catch
+        {
+            return s;
+        }
+    }
+
+    public static string ToHant(string zh)
+    {
+        if (string.IsNullOrEmpty(zh)) return zh;
+        return HantCache.GetOrAdd(zh, static src =>
+        {
+            // 保護不被變動的特定詞組（先佔位「只」以免被 LCMapStringEx 轉成「隻」）
+            const string OnlySentinel = "\uFFF0";
+            var step1 = ReplaceAll(src, TwPreMap);
+            step1 = step1.Replace("只", OnlySentinel, StringComparison.Ordinal);
+            var step2 = WinToTraditional(step1);
+            step2 = step2.Replace(OnlySentinel, "只", StringComparison.Ordinal);
+            return ReplaceAll(step2, TwPostMap);
+        });
+    }
+
+    // ── 英文詞條 ────────────────────────────────────────────
+    private static readonly Dictionary<string, string> En_ = new()
+    {
+        ["音匣"] = "SoundVault",
+        ["音匣 · 设置"] = "SoundVault · Settings",
+        ["关于"] = "About",
+        ["搜索音效、标签、拼音首字母…"] = "Search sounds, tags, pinyin…",
+        ["全部音效"] = "All sounds",
+        ["全部音档"] = "All files",
+        ["正在载入全部音档…"] = "Loading all files…",
+        ["载入期间可以先浏览左侧目录、收藏或群组。"] = "You can browse folders, favorites, or groups while this loads.",
+        ["正在载入…"] = "Loading…",
+        ["正在准备搜索…"] = "Preparing search…",
+        ["目前还没有公开发布的版本"] = "No public release is available yet.",
+        ["首次搜索需要先载入全部音档，完成后会自动列出结果。"] = "The first search loads all files. Results will appear automatically.",
+        ["目前无选取任何库"] = "No library selected",
+        ["点选左侧目录、收藏、群组或 UCS 中的任意项目，即可开启新分页浏览。"] = "Select any item from Directory, Favorites, Groups, or UCS to open a new tab.",
+        ["拖动调整播放区高度，双击恢复"] = "Drag to resize player area, double-click to reset",
+        ["收藏"] = "Favorites",
+        ["最近导入"] = "Recently added",
+        ["标签"] = "Tags",
+        ["最近播放"] = "Recently played",
+        ["智能文件夹"] = "Smart folders",
+        ["群组"] = "Collections",
+        ["库"] = "Libraries",
+        ["素材文件夹"] = "Library folder",
+        ["＋ 拖入文件夹新建库"] = "+ Drop a folder",
+        ["只建索引，不复制文件"] = "Index only, files stay put",
+        ["全部素材"] = "All assets",
+        ["名称"] = "Name",
+        ["时长"] = "Duration",
+        ["评分"] = "Rating",
+        ["导入顺序"] = "Added",
+        ["导出"] = "Export",
+        ["深度：关"] = "Deep: off",
+        ["深度：开"] = "Deep: on",
+        ["保存搜索"] = "Save search",
+        ["选一个音效"] = "Select a sound",
+        ["规格、评分、收藏、标签和片段选区都会显示在这里"] = "Specs, rating, tags and clip range appear here",
+        ["片段"] = "Clip",
+        ["入点"] = "In",
+        ["出点"] = "Out",
+        ["试听"] = "Preview",
+        ["清空"] = "Clear",
+        ["整段"] = "Whole",
+        ["播放头"] = "Playhead",
+        ["格式"] = "Format",
+        ["采样率"] = "Sample rate",
+        ["位深"] = "Bit depth",
+        ["声道"] = "Channels",
+        ["大小"] = "Size",
+        ["单声道"] = "Mono",
+        ["立体声"] = "Stereo",
+        ["收藏到"] = "Add to favorites",
+        ["标签会参与搜索"] = "Tags are searchable",
+        ["加标签，回车添加"] = "Type a tag, press Enter",
+        ["输入标签，回车添加（会同时加入检索）"] = "Type a tag, press Enter",
+        ["渲染"] = "Render",
+        ["设置"] = "Settings",
+        ["常规"] = "General",
+        ["外观"] = "Appearance",
+        ["主题"] = "Theme",
+        ["深色"] = "Dark",
+        ["浅色"] = "Light",
+        ["窗口"] = "Window",
+        ["窗口置顶（盖在别的软件上面，方便往 DAW 里拖）"] = "Always on top (for dragging into DAW)",
+        ["浏览"] = "Browsing",
+        ["滚动"] = "Scrolling",
+        ["常驻"] = "Background",
+        ["导出与命名"] = "Export & naming",
+        ["数据与日志"] = "Data & logs",
+        ["支持作者"] = "Support",
+        ["选取自动播放：开（点击或键盘浏览时立即试听）"] = "Auto-play on select: on (plays when you click or browse with the keyboard)",
+        ["选取自动播放：关（点击或键盘浏览时仅加载波形，按空格键播放）"] = "Auto-play on select: off (loads the waveform only; press Space to play)",
+        ["选取自动播放：开"] = "Auto-play on select: on",
+        ["鼠标悬停自动试听（关掉后点「试听」才播）"] = "Auto-preview on hover",
+        ["鼠标悬停自动试听（关掉后只能点「试听」）"] = "Auto-preview on hover",
+        ["托盘常驻（关窗后留在右下角）"] = "Keep in system tray",
+        ["开机自启（最小化到托盘）"] = "Start with Windows",
+        ["界面语言"] = "Language",
+        ["跟随系统"] = "System default",
+        ["切换后立刻生效，保存时会记住。"] = "Takes effect immediately; saved when you click OK.",
+        ["繁體中文"] = "繁體中文",
+        ["简体中文"] = "简体中文",
+        ["English"] = "English",
+        ["全局快捷键"] = "Global hotkey",
+        ["录制"] = "Record",
+        ["恢复默认"] = "Reset",
+        ["新手引导"] = "Onboarding",
+        ["看一遍新手引导 ›"] = "Replay onboarding ›",
+        ["这个文件夹里没有音频"] = "No audio in this folder",
+        ["还没有收藏"] = "No favorites yet",
+        ["没有找到匹配的音效"] = "No matching sounds",
+        ["没有匹配的音效"] = "No matches",
+        ["把工具栏的「深度」打开，可以把子文件夹里的音效也列出来。"] = "Turn on Deep to include subfolders.",
+        ["点卡片右上角的爱心即可收藏，收藏过的声音都会集中在这里。"] = "Click the heart on a card to favorite it.",
+        ["快捷搜索"] = "Quick search",
+        ["打开音匣"] = "Open SoundVault",
+        ["退出"] = "Quit",
+        ["循环：整段"] = "Loop: whole",
+        ["归一化"] = "Normalize",
+        ["扬声器：默认"] = "Speaker: default",
+        ["悬停任意音效即可循环试听"] = "Hover a sound to preview",
+        ["正在建立索引…"] = "Indexing…",
+        ["音匣免费、开源、无广告，也没有付费版。如果它帮到了你，可以请作者喝杯咖啡——完全自愿。"] =
+            "SoundVault is free, open-source and ad-free. If it helped you, you can buy the author a coffee — entirely optional.",
+        ["微信赞赏"] = "WeChat tip",
+        ["支付宝"] = "Alipay",
+        ["爱发电"] = "Afdian",
+        ["导出范围"] = "Range",
+        ["只导出警告和错误（WARN / ERROR）"] = "Warnings and errors only",
+        ["取消"] = "Cancel",
+        ["关闭"] = "Close",
+        ["保存图片"] = "Save image",
+        ["确定"] = "OK",
+        ["应用"] = "Apply",
+        ["保存"] = "Save",
+        ["素材包"] = "Pack",
+        ["快捷入口"] = "Quick access",
+        ["搜索后点「保存搜索」"] = "Save a search from the box",
+        ["选中音效后右键「添加到群组」"] = "Right-click a sound to add to a collection",
+        ["音效"] = "Sounds",
+        ["把素材包文件夹拖到左边"] = "Drop a sound pack folder here",
+        ["音匣会递归扫描其中的音频文件、建立波形与索引。"] = "SoundVault scans it recursively and builds waveforms.",
+        ["只建索引：不移动、不复制、不修改你的任何文件。"] = "Index only: nothing is moved, copied or modified.",
+        ["选择文件夹…"] = "Choose folder…",
+        ["名称 ↑"] = "Name ↑",
+        ["名称 ↓"] = "Name ↓",
+        ["还没有音效"] = "No sounds yet",
+        ["添加文件夹"] = "Add folder",
+        ["打开文件夹"] = "Open folder",
+        ["音匣会递归扫描其中的音频文件，建立波形与索引。 只建索引：不移动、不复制、不修改你的任何文件。"] =
+            "SoundVault scans it recursively and builds waveforms. Index only: nothing is moved or modified.",
+        ["音匣会递归扫描其中的音频文件，建立波形与索引。"] = "SoundVault scans it recursively and builds waveforms.",
+        ["只建索引：不移动、不复制、不修改你的任何文件。"] = "Index only: nothing is moved or modified.",
+        ["扬声器 · 默认"] = "Speaker · default",
+        ["扬声器"] = "Speaker",
+        ["显示所在文件夹"] = "Show containing folder",
+        ["显示所在文件夹(新签页)"] = "Show containing folder (New tab)",
+        ["文件名粗字体"] = "Bold file names",
+        ["不标记颜色"] = "No color",
+        ["直接收藏（不分类）"] = "Add to favorites (Unfiled)",
+        ["从收藏移除"] = "Remove from favorites",
+        ["定位并播放"] = "Locate and play",
+        ["显示内容"] = "Show contents",
+        ["双模共识"] = "Dual consensus",
+        ["收起"] = "Collapse",
+        ["将目录中所有已展开的文件夹全部收起"] = "Collapse all expanded folders in the directory tree",
+        ["AI 白话"] = "AI Search",
+        ["配方：均衡"] = "Mix: Balanced",
+        ["配方：纯声学"] = "Mix: Acoustic",
+        ["配方：同类事件"] = "Mix: Semantic",
+        ["排除人声：开"] = "No VO: On",
+        ["排除人声：关"] = "No VO: Off",
+        ["找相似…"] = "Find similar…",
+        ["用选区找相似…"] = "Find similar by selection…",
+        ["AI 载入中…"] = "AI loading…",
+        ["AI 启动中…"] = "AI starting…",
+        ["AI 已停止"] = "AI stopped",
+        ["AI 未配置"] = "AI not configured",
+        ["AI 异常"] = "AI error",
+        ["立即增量更新索引"] = "Incremental update index",
+        ["文件名"] = "File name",
+        ["波形"] = "Waveform",
+        ["时长"] = "Duration",
+        ["声道"] = "Channels",
+        ["位深"] = "Bit depth",
+        ["采样率"] = "Sample rate",
+        ["格式"] = "Format",
+        ["描述"] = "Description",
+        ["评分"] = "Rating",
+        ["文件夹"] = "Folder",
+        ["标签"] = "Tags",
+        ["大小"] = "Size",
+        ["显示/隐藏与自定义列表字段"] = "Show/hide & customize list columns",
+        ["点击取消钉选此栏"] = "Click to unpin column",
+        ["拖动调整列宽，双击恢复默认"] = "Drag to resize column, double-click to reset",
+        ["取消钉选「{0}」"] = "Unpin \"{0}\"",
+        ["钉选「{0}」保持在最前"] = "Pin \"{0}\" to front",
+        ["（已钉选）"] = "(Pinned)",
+        ["重设为默认字段"] = "Reset to default columns",
+        ["至少保留一列显示"] = "Keep at least one visible column",
+        ["拖动调整标题栏高度，双击恢复默认"] = "Drag to resize header height, double-click to reset",
+        ["极紧"] = "Compact+",
+    };
+}

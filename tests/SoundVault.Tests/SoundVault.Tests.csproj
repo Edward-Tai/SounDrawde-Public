@@ -1,0 +1,103 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>          <!-- Models.cs 里用到 WPF 类型，所以测试项目也要开 WPF -->
+    <RootNamespace>SoundVault.Tests</RootNamespace>
+    <AssemblyName>SoundVault.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <!-- 直接把被测的纯逻辑源码链进来：不引入 NuGet 测试框架，离线也能跑 -->
+  <ItemGroup>
+    <Compile Include="..\..\src\SoundVault.App\Models\Models.cs" Link="Models\Models.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SearchQuery.cs" Link="Services\SearchQuery.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\NameCleaner.cs" Link="Services\NameCleaner.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\ExportNames.cs" Link="Services\ExportNames.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\Loudness.cs" Link="Services\Loudness.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AcousticAnalyzer.cs" Link="Services\AcousticAnalyzer.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\DuplicateFinder.cs" Link="Services\DuplicateFinder.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\DawSpotter.cs" Link="Services\DawSpotter.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\PinyinSearch.cs" Link="Services\PinyinSearch.cs" />
+      <!-- 1.0.3 搜索增强：同义词 / 繁简 / 查询扩展 / 自然排序 -->
+      <Compile Include="..\..\src\SoundVault.App\Services\Synonyms.cs" Link="Services\Synonyms.cs" />
+      <Compile Include="..\..\src\SoundVault.App\Services\TradSimp.cs" Link="Services\TradSimp.cs" />
+      <Compile Include="..\..\src\SoundVault.App\Services\QueryExpander.cs" Link="Services\QueryExpander.cs" />
+      <Compile Include="..\..\src\SoundVault.App\Services\NaturalComparer.cs" Link="Services\NaturalComparer.cs" />
+    <!-- v1.0.4.3 UCS 分类识别 -->
+    <Compile Include="..\..\src\SoundVault.App\Services\Ucs.cs" Link="Services\Ucs.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\UcsData.cs" Link="Services\UcsData.cs" />
+    
+    <!-- Models.cs 里用到了 WaveformView 的 WaveData，把那个控件也链进来（纯托管，无外部依赖） -->
+    <Compile Include="..\..\src\SoundVault.App\Controls\WaveformView.cs" Link="Controls\WaveformView.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Controls\RangeObservableCollection.cs" Link="Controls\RangeObservableCollection.cs" />
+    <!-- Models.Wave 需要 WavReader（纯托管，靠 NAudio 的解码器但这里只用到静态转换） -->
+    <Compile Include="..\..\src\SoundVault.App\Audio\WavReader.cs" Link="Audio\WavReader.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\AdpcmWavReader.cs" Link="Audio\AdpcmWavReader.cs" />
+    <!-- #51 的模型层（纯逻辑） -->
+    <Compile Include="..\..\src\SoundVault.App\ViewModels\SearchViewModel.cs" Link="ViewModels\SearchViewModel.cs" />
+    <Compile Include="..\..\src\SoundVault.App\ViewModels\SelectionViewModel.cs" Link="ViewModels\SelectionViewModel.cs" />
+    <!-- v1.0.4.3 内置 DSP 效果块（eq / comp / drive / limiter）与它们的依赖 -->
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\IEffect.cs" Link="Audio\Effects\IEffect.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\EffectRecipe.cs" Link="Audio\Effects\EffectRecipe.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\LegacyEffects.cs" Link="Audio\Effects\LegacyEffects.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\EqEffect.cs" Link="Audio\Effects\EqEffect.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\CompEffect.cs" Link="Audio\Effects\CompEffect.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\DriveEffect.cs" Link="Audio\Effects\DriveEffect.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\LimiterEffect.cs" Link="Audio\Effects\LimiterEffect.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\IrLibrary.cs" Link="Audio\Effects\IrLibrary.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Effects\SpaceEffect.cs" Link="Audio\Effects\SpaceEffect.cs" />
+    <!-- 效果块要用 AudioProcess.Biquad（低切/高切），它又依赖 AudioClip 的解码器 -->
+    <Compile Include="..\..\src\SoundVault.App\Services\AudioProcess.cs" Link="Services\AudioProcess.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\AudioClip.cs" Link="Audio\AudioClip.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\AudioProbe.cs" Link="Audio\AudioProbe.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\Downmix.cs" Link="Audio\Downmix.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\CanonicalWaveStream.cs" Link="Audio\CanonicalWaveStream.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\AiffReader.cs" Link="Audio\AiffReader.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\OggReader.cs" Link="Audio\OggReader.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\VarispeedSampleProvider.cs" Link="Audio\VarispeedSampleProvider.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\PlayheadClock.cs" Link="Audio\PlayheadClock.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\SliceRenderer.cs" Link="Audio\SliceRenderer.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\SilenceTrimmer.cs" Link="Audio\SilenceTrimmer.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\TransientDetector.cs" Link="Audio\TransientDetector.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Audio\StereoPeaks.cs" Link="Audio\StereoPeaks.cs" />
+    
+    <!-- v1.0.4.4 元数据解码：RIFF INFO 文本可能是 GBK -->
+    <Compile Include="..\..\src\SoundVault.App\Services\MetadataReader.cs" Link="Services\MetadataReader.cs" />
+
+    <!-- 多語言切換與繁體中文（台灣慣用語）轉換 -->
+    <Compile Include="..\..\src\SoundVault.App\Services\Lang.cs" Link="Services\Lang.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AiSidecarClient.cs" Link="Services\AiSidecarClient.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AiIndexSyncService.cs" Link="Services\AiIndexSyncService.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\PendingScanQueue.cs" Link="Services\PendingScanQueue.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\GroupFolderResolver.cs" Link="Services\GroupFolderResolver.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SidebarReorder.cs" Link="Services\SidebarReorder.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\ZoneKeyMap.cs" Link="Services\ZoneKeyMap.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\ShortcutRegistry.cs" Link="Services\ShortcutRegistry.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SearchHitFolders.cs" Link="Services\SearchHitFolders.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\RenameMatcher.cs" Link="Services\RenameMatcher.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\FuzzyMatch.cs" Link="Services\FuzzyMatch.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\BwfMeta.cs" Link="Services\BwfMeta.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\IxmlMeta.cs" Link="Services\IxmlMeta.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\Store.cs" Link="Services\Store.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\ViewTab.cs" Link="Services\ViewTab.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SyncService.cs" Link="Services\SyncService.cs" />
+    
+    <!-- 1.0.4.5 LLM 翻译：提示词构造与回复解析（纯函数） -->
+    
+    <!-- 测试本体 FxTests.cs 由 SDK 默认 glob 自动纳入（和 Program.cs 一样），这里只列被测源码 -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="TinyPinyin.Net" Version="1.0.2" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <!-- 1.0.4.5：核心库（索引/语义/指纹/CLAP/日志/路径）从这里来，不再逐个挂源文件 -->
+    <ProjectReference Include="..\..\src\SoundVault.Core\SoundVault.Core.csproj" />
+  </ItemGroup>
+
+</Project>
+
+

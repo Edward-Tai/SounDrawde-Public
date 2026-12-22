@@ -1,0 +1,234 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ui="clr-namespace:SoundVault.App.Services">
+
+    <!-- ============================================================
+         音匣 UI 唯一来源 · 组件层
+         规则书：SoundVault/v1.0.4/UI-落地规则.md（改数值前先读它）
+
+         间距：卡片内边距 16 · 卡片间 16 · 标题→首行 8 · 说明/分隔线→下一组 12
+               同组相邻项 8 · 段落间 8 · 图标与文字 2
+         高度：图标按钮 26 · 药丸/下拉 26 · 按钮与输入框 28 · 弹窗按钮 30
+         宽度：按内容给（组合键 128 / 3~4 位数字 52 / 百分数 46）
+
+         ⚠️ 本文件是样式定义处，尺寸一律写**字面值**：
+            写 {StaticResource H.Field} 这类引用会静默变成空字符串，
+            控件测量时抛「"" 不是属性 Height 的有效值」，窗口打不开。
+            改数值请同步 Themes/Metrics.xaml 里的同名 token。
+         ============================================================ -->
+
+    <!-- ============================================================
+         音匣 UI 唯一来源 · 组件层（规范 §5.1）
+         规则：只引用 token / 颜色资源；按钮模板全站只有 1 个（Btn.Base），
+               圆角由附加属性 ui:Ui.Corner 覆盖（页内 R6 / 弹窗 R8）。
+         ============================================================ -->
+
+    <!-- 隐式 TextBlock（规范 §7.1）：默认截断，需要换行处显式 TextWrapping="Wrap" -->
+    <Style TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+    </Style>
+
+    <!-- 按钮基类：不写 Width，宽度交给容器（MinWidth 兜底） -->
+    <Style x:Key="Btn.Base" TargetType="Button">
+        <Setter Property="Height" Value="28"/>
+        <Setter Property="MinWidth" Value="72"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="500"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="bd"
+                                CornerRadius="{Binding Path=(ui:Ui.Corner), RelativeSource={RelativeSource TemplatedParent}}"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <!-- 选中态指示条（页签用 Tag="on" 驱动，规范 §6：同一条 2px 轨道） -->
+                        <Border x:Name="ind" Height="2" VerticalAlignment="Bottom" Margin="4,0"
+                                CornerRadius="{DynamicResource R2}" Background="{DynamicResource Accent}"
+                                Visibility="Collapsed" IsHitTestVisible="False"/>
+                    <!-- 悬停高亮：叠一层，不替换 Background（否则主操作按钮会被刷白） -->
+                    <Border x:Name="hov"
+                            CornerRadius="{Binding Path=(ui:Ui.Corner), RelativeSource={RelativeSource TemplatedParent}}"
+                            Background="{DynamicResource BtnHoverTint}"
+                            Visibility="Collapsed" IsHitTestVisible="False"/>
+                        <!-- 焦点环：只在键盘进入时出现 -->
+                        <Border x:Name="ring" CornerRadius="{Binding Path=(ui:Ui.Corner), RelativeSource={RelativeSource TemplatedParent}}" Margin="-4"
+                                BorderBrush="{DynamicResource Accent}" BorderThickness="2"
+                                Visibility="Collapsed" IsHitTestVisible="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="hov" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="on">
+                            <Setter TargetName="ind" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                            <Setter Property="FontWeight" Value="600"/>
+                        </Trigger>                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="ring" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45"/>
+                            <Setter Property="Cursor" Value="Arrow"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== 药丸（可点的 Border 控件，不是 Button）=====
+         全站唯一来源：高度 / 内边距 / 圆角 / 字号都从这里来，
+         业务处只写 Style="{StaticResource Pill}" + Pill.Text，不再各自写 Height/FontSize。 -->
+    <Style x:Key="Pill" TargetType="Border">
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="{DynamicResource PanelBg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelBorder}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="Pill.Text" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- ===== 列表行（弹窗/面板里的可选行）=====
+         高度默认 32（H.Row）；需要更矮的列表用 Height 覆盖，不要另写模板。 -->
+    <Style x:Key="List.Row" TargetType="ListBoxItem">
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="bd" Height="{TemplateBinding Height}" Padding="{TemplateBinding Padding}"
+                            CornerRadius="{DynamicResource R6}" Background="Transparent" BorderThickness="0">
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBg}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== 滑块把手（全站唯一）=====
+         14×14、R4（规范 §3.4：小方块/胶囊头用 R4）、主色填充 -->
+    <Style x:Key="Slider.Thumb" TargetType="Thumb">
+        <Setter Property="Width" Value="14"/>
+        <Setter Property="Height" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="b" Width="14" Height="14" CornerRadius="{DynamicResource R4}"
+                            Background="{DynamicResource Accent}"
+                            BorderBrush="{DynamicResource WindowEdge}" BorderThickness="1"/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Opacity" Value="0.92"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter Property="Opacity" Value="0.75"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ===== 无边框内容行（资产列表 / 快捷搜索）=====
+         这类行本身就是"卡片位"，不加底色/边框，只用悬停与选中的透明度变化 -->
+    <Style x:Key="List.Plain" TargetType="ListBoxItem">
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <ContentPresenter/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Opacity" Value="0.92"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Opacity" Value="0.72"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ① 主操作 -->
+    <Style x:Key="BtnPrimary" TargetType="Button" BasedOn="{StaticResource Btn.Base}">
+        <Setter Property="Background" Value="{DynamicResource Accent}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- ② 次操作（取消 / 返回） -->
+    <Style x:Key="BtnGhost" TargetType="Button" BasedOn="{StaticResource Btn.Base}"/>
+
+    <!-- ③ 行内文字按钮 -->
+    <Style x:Key="BtnText" TargetType="Button" BasedOn="{StaticResource Btn.Base}">
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="MinWidth" Value="56"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- ④ 图标按钮 -->
+    <Style x:Key="BtnIcon" TargetType="Button" BasedOn="{StaticResource Btn.Base}">
+        <Setter Property="MinWidth" Value="26"/>
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- 弹窗档：高 30 / 内边距 16,0 / 圆角 R8（不再单独建模板） -->
+    <Style x:Key="Btn.Dialog" TargetType="Button" BasedOn="{StaticResource BtnGhost}">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Padding" Value="16,0"/>
+        <Setter Property="ui:Ui.Corner" Value="8"/>
+    </Style>
+
+</ResourceDictionary>

@@ -1,0 +1,17 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- ============================================================
+         主题预览色卡（数据，不是 UI 语义色）
+         设置 → 外观 里"深色 / 浅色"两张卡片的缩略图颜色，
+         它们代表两种皮肤的观感，不属于任何一套皮肤，所以单独放这里。
+         规范 §3.7：UI 语义色必须走皮肤字典，这类"预览数据"集中在此文件。
+         ============================================================ -->
+
+    <SolidColorBrush x:Key="Preview.DarkPage" Color="#141821"/>
+    <SolidColorBrush x:Key="Preview.DarkAccent" Color="#38BDF8"/>
+    <SolidColorBrush x:Key="Preview.LightPage" Color="#F4F1EA"/>
+    <SolidColorBrush x:Key="Preview.LightLine" Color="#D8D2C6"/>
+    <SolidColorBrush x:Key="Preview.LightAccent" Color="#0EA5E9"/>
+
+</ResourceDictionary>
