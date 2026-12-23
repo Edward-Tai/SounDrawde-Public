@@ -11,7 +11,7 @@ public enum LogLevel { Debug, Info, Warn, Error }
 
 /// <summary>
 /// 结构化日志：后台队列写入，不阻塞界面。
-/// 文件：%LocalAppData%\SoundVault\logs\app-yyyyMMdd.log（便携模式是 data\logs），单文件 5 MB，保留 5 个。
+/// 文件：%LocalAppData%\SounDrawde\logs\app-yyyyMMdd.log（便携模式是 data\logs），单文件 5 MB，保留 5 个。
 /// 测试钩子：SV_LOG_DIR 改目录、SV_LOG_MAX_KB 改单文件上限。
 /// </summary>
 public static partial class Log

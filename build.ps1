@@ -110,7 +110,7 @@ foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md'
   symbols\            调试符号（.pdb，可删，不影响运行）
   docs\               说明书（若有随附时存在）
 
-標準版：從 Windows「應用程式」或「解除安裝.exe」解除安裝；設定與索引在 %LOCALAPPDATA%\SoundVault，會保留。
+標準版：從 Windows「應用程式」或「解除安裝.exe」解除安裝；設定與索引在 %LOCALAPPDATA%\SounDrawde，會保留。
 可攜版：資料夾裡有 portable.txt，設定、索引、快取和日誌都在 data\；不用時直接刪除整個資料夾。
 "@ | Set-Content -Path (Join-Path $appDir 'README.txt') -Encoding UTF8
 

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using SoundVault.App.Services;
 
 namespace SoundVault.Setup;
 
@@ -164,7 +165,7 @@ internal static class InstallLayout
     /// <summary>AI 資料夾：可攜版在自己的 data\，標準版在使用者資料夾。</summary>
     public static string AiDir(string? portableDir) => Path.Combine(portableDir is not null
         ? Path.Combine(portableDir, DataFolder)
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoundVault"), "ai");
+        : DataLocation.Resolve(DataLocation.Root), "ai");
 
     public static bool HasAi(string aiDir) => File.Exists(Path.Combine(aiDir, "runtime", "install.json"));
 

@@ -64,7 +64,7 @@ public sealed record SyncDbUserData(
 /// <summary>
 /// SQLite 索引库：只存"能从文件本身读出来的事实"（元信息 + 波形峰值），
 /// 用户数据（评分/收藏/库列表）仍在 store.json，两者通过绝对路径关联。
-/// 位置：%LocalAppData%\SoundVault\index.db
+/// 位置：%LocalAppData%\SounDrawde\index.db
 /// </summary>
 /// <summary>索引库被另一个声渊实例占用（不能自愈，也不能重建）。</summary>
 public sealed class IndexDbLockedException : Exception

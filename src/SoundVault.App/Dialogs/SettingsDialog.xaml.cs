@@ -763,7 +763,7 @@ public partial class SettingsDialog : Window
         }
     }
 
-    /// <summary>打开日志目录（%LocalAppData%\SoundVault\logs）。</summary>
+    /// <summary>打开日志目录（%LocalAppData%\SounDrawde\logs）。</summary>
     private void OpenLogs_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;

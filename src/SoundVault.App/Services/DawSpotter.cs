@@ -307,14 +307,37 @@ public static class DawSpotter
 
     // ── REAPER Lua 橋接腳本生成與安全安裝／移除 ─────────────
 
+    private static string IpcDirLine(string ipcDir) =>
+        $"local IPC_DIR = \"{ipcDir.Replace('\\', '/').TrimEnd('/').Replace("\"", "\\\"")}\"";
+
+    /// <summary>資料夾搬移後，已安裝的橋接腳本還指向舊位置時改寫成新的。指向別處（例如可攜版）的不動。</summary>
+    public static bool RetargetReaperBridge(string? resourceDir, string oldIpcDir, string newIpcDir)
+    {
+        if (string.IsNullOrWhiteSpace(resourceDir)) return false;
+        try
+        {
+            string listenerPath = Path.Combine(resourceDir, RelativeListenerScript.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(listenerPath)) return false;
+            if (!File.ReadAllText(listenerPath, Utf8NoBom).Contains(IpcDirLine(oldIpcDir), StringComparison.OrdinalIgnoreCase)) return false;
+
+            File.WriteAllText(listenerPath, BuildReaperListenerLua(newIpcDir), Utf8NoBom);
+            Log.Info("DAW", $"REAPER 橋接腳本已改用新的資料夾（REAPER 開著時需重新啟動）：{newIpcDir}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("DAW", "更新 REAPER 橋接腳本失敗", ex);
+            return false;
+        }
+    }
+
     public static string BuildReaperListenerLua(string ipcDir)
     {
-        string escapedDir = ipcDir.Replace('\\', '/').TrimEnd('/').Replace("\"", "\\\"");
         var sb = new StringBuilder();
         sb.AppendLine("-- @description SounDrawde (聲淵) 一鍵直投游標軌背景監聽腳本");
         sb.AppendLine("-- 由 SounDrawde 自動產生；無請求時每 80ms 輕量檢查一次，幾乎不占 CPU。");
         sb.AppendLine();
-        sb.AppendLine($"local IPC_DIR = \"{escapedDir}\"");
+        sb.AppendLine(IpcDirLine(ipcDir));
         sb.AppendLine($"local REQ_PATH = IPC_DIR .. \"/{RequestFileName}\"");
         sb.AppendLine($"local ACK_PATH = IPC_DIR .. \"/{AckFileName}\"");
         sb.AppendLine($"local ALIVE_PATH = IPC_DIR .. \"/{AliveFileName}\"");

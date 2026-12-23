@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- 安裝資料夾規則與安裝程式共用同一份：哪些檔案能刪只寫在一個地方 -->
     <Compile Include="..\SoundVault.Setup\InstallLayout.cs" Link="InstallLayout.cs" />
+    <Compile Include="..\SoundVault.Core\Services\DataLocation.cs" Link="DataLocation.cs" />
   </ItemGroup>
 
 </Project>

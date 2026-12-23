@@ -93,6 +93,9 @@ public partial class App : Application
                 }
             }));
 
+        // 改名前的資料夾搬到新位置：一定要在日誌與索引開檔之前，否則資料夾被占用會搬不動
+        var moved = AppPaths.MigrateData(out var movedDetail);
+
         // ── 日志 ───────────────────────────────────────────────
         Log.Start();
 
@@ -112,6 +115,8 @@ public partial class App : Application
         };
 
         Log.Info("启动", $"{typeof(App).Assembly.GetName().Version} 参数=[{string.Join(' ', e.Args)}]");
+        if (moved == DataLocation.Outcome.Moved) Log.Info("資料夾", "已搬移：" + movedDetail);
+        else if (moved != DataLocation.Outcome.None) Log.Warn("資料夾", movedDetail);
         Log.StartWatchdog();
         foreach (var line in Log.SystemInfo().Split('\n', StringSplitOptions.RemoveEmptyEntries))
             Log.Info("环境", line.TrimEnd('\r').TrimEnd());

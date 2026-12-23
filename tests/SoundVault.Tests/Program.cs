@@ -1852,6 +1852,15 @@ Console.WriteLine("Batch4E_DawSpotter");
         Check("安裝後 __startup.lua 同時保留原內容與標記區塊",
             installedStartup.Contains("dofile('foo.lua')") && installedStartup.Contains(DawSpotter.StartupBeginMarker));
 
+        string newIpc = Path.Combine(spotTmp, "ipc-new");
+        Check("橋接腳本指向別處時不改寫", !DawSpotter.RetargetReaperBridge(fakeReaper, Path.Combine(spotTmp, "other"), newIpc)
+            && File.ReadAllBytes(listenerFile).SequenceEqual(listenerBytes));
+        Check("橋接腳本改指向搬移後的資料夾", DawSpotter.RetargetReaperBridge(fakeReaper, fakeIpc, newIpc)
+            && File.ReadAllText(listenerFile) == DawSpotter.BuildReaperListenerLua(newIpc)
+            && File.ReadAllText(startupFile) == installedStartup);
+        Check("沒有安裝橋接腳本時不建立", !DawSpotter.RetargetReaperBridge(Path.Combine(spotTmp, "none"), fakeIpc, newIpc)
+            && !Directory.Exists(Path.Combine(spotTmp, "none")));
+
         var (okUninstall, _) = DawSpotter.UninstallReaperBridge(fakeReaper);
         Check("UninstallReaperBridge 成功", okUninstall);
         Check("sv_spot_listener.lua 已刪除", !File.Exists(listenerFile));
@@ -3128,6 +3137,59 @@ Console.WriteLine("Log 卡住監控");
         var env = new Dictionary<string, string?> { ["PYTHONPATH"] = "x", ["HF_HOME"] = "y" };
         rt.ApplyEnvironment(env, forceCpu: true);
         Check("AI 環境：不受使用者的 Python 設定影響", !env.ContainsKey("PYTHONPATH") && env["HF_HOME"]!.StartsWith(aiDir) && env["CUDA_VISIBLE_DEVICES"] == "-1");
+    }
+    finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true); }
+}
+
+// ── 資料夾改名搬移（SoundVault → SounDrawde）────────────────
+{
+    string tmp = Path.Combine(Path.GetTempPath(), "sv-move-" + Guid.NewGuid().ToString("N"));
+    string NewRoot(string name) { var r = Path.Combine(tmp, name); Directory.CreateDirectory(r); return r; }
+    void Put(string root, string rel, string text)
+    {
+        var p = Path.Combine(root, rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+        File.WriteAllText(p, text);
+    }
+    string Cur(string r) => Path.Combine(r, "SounDrawde");
+    string Old(string r) => Path.Combine(r, "SoundVault");
+    try
+    {
+        string a = NewRoot("fresh");
+        Check("搬移：全新電腦直接用新位置", DataLocation.Migrate(a, out _) == DataLocation.Outcome.None
+            && DataLocation.Resolve(a) == Cur(a) && !Directory.EnumerateFileSystemEntries(a).Any());
+
+        string b = NewRoot("old");
+        Put(b, @"SoundVault\store.json", "S"); Put(b, @"SoundVault\index.db", "I"); Put(b, @"SoundVault\cache\drag\音效.wav", "W");
+        Check("搬移：搬之前仍指向舊位置", DataLocation.Resolve(b) == Old(b));
+        Check("搬移：整個資料夾改名", DataLocation.Migrate(b, out _) == DataLocation.Outcome.Moved
+            && !Directory.Exists(Old(b)) && DataLocation.Resolve(b) == Cur(b)
+            && File.ReadAllText(Path.Combine(Cur(b), "store.json")) == "S" && File.ReadAllText(Path.Combine(Cur(b), "index.db")) == "I"
+            && File.Exists(Path.Combine(Cur(b), "cache", "drag", "音效.wav")));
+        Check("搬移：第二次啟動不再搬", DataLocation.Migrate(b, out _) == DataLocation.Outcome.None);
+
+        string c = NewRoot("shell");
+        Put(c, @"SoundVault\store.json", "S"); Put(c, @"SounDrawde\logs\setup.log", "L");
+        Check("搬移：新資料夾只有日誌時先讓開且不刪除", DataLocation.Migrate(c, out _) == DataLocation.Outcome.Moved
+            && File.ReadAllText(Path.Combine(Cur(c), "store.json")) == "S"
+            && Directory.GetFiles(c, "setup.log", SearchOption.AllDirectories).Length == 1);
+
+        string d = NewRoot("both");
+        Put(d, @"SoundVault\store.json", "舊"); Put(d, @"SounDrawde\store.json", "新");
+        Check("搬移：兩邊都有資料時用新的、舊的不動", DataLocation.Migrate(d, out _) == DataLocation.Outcome.BothExist
+            && DataLocation.Resolve(d) == Cur(d) && File.ReadAllText(Path.Combine(Old(d), "store.json")) == "舊"
+            && File.ReadAllText(Path.Combine(Cur(d), "store.json")) == "新");
+
+        string f = NewRoot("locked");
+        Put(f, @"SoundVault\index.db", "I"); Put(f, @"SounDrawde\logs\setup.log", "L");
+        using (File.Open(Path.Combine(Old(f), "index.db"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            Check("搬移：檔案被占用時沿用舊位置並還原", DataLocation.Migrate(f, out _, attempts: 1) == DataLocation.Outcome.Failed
+                && DataLocation.Resolve(f) == Old(f) && File.Exists(Path.Combine(Cur(f), "logs", "setup.log")));
+        Check("搬移：放開後下次啟動可以搬", DataLocation.Migrate(f, out _) == DataLocation.Outcome.Moved && DataLocation.Resolve(f) == Cur(f));
+
+        string g = NewRoot("logs-only");
+        Put(g, @"SoundVault\logs\setup.log", "L");
+        Check("搬移：舊資料夾只有日誌時不搬", DataLocation.Migrate(g, out _) == DataLocation.Outcome.None && DataLocation.Resolve(g) == Cur(g));
     }
     finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true); }
 }

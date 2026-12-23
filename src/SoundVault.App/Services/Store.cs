@@ -10,7 +10,7 @@ public sealed class UserAsset
     public bool Favorite { get; set; }
 }
 
-/// <summary>用户数据：导入过的素材包、评分/收藏、主题。存 %LocalAppData%\SoundVault\store.json</summary>
+/// <summary>用户数据：导入过的素材包、评分/收藏、主题。存 %LocalAppData%\SounDrawde\store.json</summary>
 /// <summary>群组：手动把几个音效攒成一组（存绝对路径，跨文件夹/跨库都行）。</summary>
 public sealed class Collection
 {

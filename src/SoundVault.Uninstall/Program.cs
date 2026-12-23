@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using SoundVault.App.Services;
 using SoundVault.Setup;
 
 namespace SoundVault.Uninstall;
@@ -163,7 +164,7 @@ internal static class Program
                     ? "已解除安裝，但有幾項沒有刪除：\n\n" + string.Join("\n", errors.Take(6))
                     : leftover
                         ? $"已解除安裝。\n\n資料夾裡還有不屬於聲淵程式的檔案，所以保留：\n{dir}"
-                        : "已解除安裝。\n\n評分、標籤與索引保留在 %LOCALAPPDATA%\\SoundVault，需要完全清除時可以自行刪除該資料夾。",
+                        : $"已解除安裝。\n\n評分、標籤與索引保留在下面的資料夾，需要完全清除時可以自行刪除：\n{DataLocation.Resolve(DataLocation.Root)}",
                 title, 0x00000040 /* MB_ICONINFORMATION */);
 
         // 最后删自己（等到所有卸载窗口都关掉、文件放开为止），再删安装目录：rmdir 不带 /s，只有空目录才删得掉，不会带走用户的文件

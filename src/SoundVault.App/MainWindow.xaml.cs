@@ -266,6 +266,16 @@ public partial class MainWindow : Window
         RunNavProbe();       // v1.0.4：SV_NAV_TEST=1 时自检选中历史 / 定位 / 左栏折叠
 #endif
 
+        // 資料夾改名後，REAPER 橋接腳本還指向舊位置的話一併更新（背景跑）
+        if (!AppPaths.Portable)
+        {
+            string reaperDir = _store.ReaperResourceDir ?? "";
+            string oldData = Path.Combine(DataLocation.Root, DataLocation.OldFolderName);
+            if (!string.Equals(oldData, AppPaths.DataDir, StringComparison.OrdinalIgnoreCase))
+                _ = System.Threading.Tasks.Task.Run(() =>
+                    DawSpotter.RetargetReaperBridge(DawSpotter.DetectReaperResourceDir(reaperDir), oldData, AppPaths.DataDir));
+        }
+
         // v1.0.4：切片與快取目錄清理（背景跑，不阻塞啟動）
         try
         {

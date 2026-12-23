@@ -337,7 +337,7 @@ public partial class SetupWindow : Window
             LaunchBox.Content = WantAi && !_elevated ? "立即啟動 聲淵，並開始下載 AI" : "立即啟動 聲淵";
             FinishDataText.Text = (portable
                     ? "設定、索引、快取和日誌都在這個資料夾的 data 裡，搬移時請先退出聲淵，再整個資料夾一起搬。不用時直接刪除資料夾即可。"
-                    : "評分、標籤、收藏與索引會存在 %LocalAppData%\\SoundVault，解除安裝時會保留。")
+                    : "評分、標籤、收藏與索引會存在 %LocalAppData%\\SounDrawde，解除安裝時會保留。")
                 + (WantAi && _elevated ? "\n\nAI 還沒下載：請從捷徑開啟聲淵，到「設定 → AI 與語意」按「下載安裝 AI」。" : "")
                 + (_restartNeeded ? "\n\n.NET 要求重新開機；如果聲淵打不開，請先重新開機。" : "");
             SetupLog.Info("安装界面", "安装完成 ✔ " + dir);

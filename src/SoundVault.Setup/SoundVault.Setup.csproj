@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\logo-256.png" />
+    <!-- 資料資料夾的位置與主程式共用同一份判斷 -->
+    <Compile Include="..\SoundVault.Core\Services\DataLocation.cs" Link="DataLocation.cs" />
   </ItemGroup>
 
   <ItemGroup>

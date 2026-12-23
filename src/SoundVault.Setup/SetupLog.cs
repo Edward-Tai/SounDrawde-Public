@@ -1,11 +1,12 @@
 using System.IO;
 using System.Text;
+using SoundVault.App.Services;
 
 namespace SoundVault.Setup;
 
 /// <summary>
 /// 安装器/卸载器的日志（独立于主程序，简单同步写）。
-/// 文件：%LocalAppData%\SoundVault\logs\setup-yyyyMMdd.log，单文件 2 MB，保留 3 个。
+/// 文件：%LocalAppData%\SounDrawde\logs\setup-yyyyMMdd.log，单文件 2 MB，保留 3 个。
 /// 互動安裝時先留在記憶體，等選定版本再決定寫哪裡（UseDir）：可攜版寫進自己的 data\logs，不在系統留檔。
 /// 安装失败时用户能从这里看出卡在哪一步。
 /// </summary>
@@ -29,9 +30,8 @@ public static class SetupLog
             if (_dir is not null) return _dir;
             var custom = Environment.GetEnvironmentVariable("SV_LOG_DIR");
             if (!string.IsNullOrWhiteSpace(custom)) return custom!;
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SoundVault", "logs");
+            // 還沒搬移的舊資料留給主程式搬，這裡跟著寫進目前的位置，不先建出新資料夾
+            return Path.Combine(DataLocation.Resolve(DataLocation.Root), "logs");
         }
     }
 
