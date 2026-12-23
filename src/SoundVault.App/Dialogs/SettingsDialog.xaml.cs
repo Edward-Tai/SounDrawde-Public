@@ -203,11 +203,11 @@ public partial class SettingsDialog : Window
 
         PathText.Text = "配置：store.json（库/评分/标签归属/外观）\n索引：index.db（波形峰值与元信息，删了会自动重建）\n\n" + AppPaths.DataDir;
         PortableText.Text = AppPaths.ModeText;
-        AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到音匣」" : "注册右键「添加到音匣」";
+        AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」";
         if (AppPaths.Portable) PortableBtn.Visibility = Visibility.Collapsed;
 
         var v = Assembly.GetExecutingAssembly().GetName().Version;
-        VersionText.Text = $"音匣 SoundVault · {v?.ToString(3) ?? "0.17"}";
+        VersionText.Text = $"声渊 SounDrawde · {v?.ToString(3) ?? "0.17"}";
         AboutVersion.Text = "版本 " + (v?.ToString(3) ?? "?") + "　·　数据目录：" + AppPaths.DataDir;
         SelectNav(0);
 
@@ -395,7 +395,7 @@ public partial class SettingsDialog : Window
         }
 
         string body =
-            $"即将把轻量的 SoundVault 监听脚本安装到以下 REAPER 目录：\n\n" +
+            $"即将把轻量的 SounDrawde 监听脚本安装到以下 REAPER 目录：\n\n" +
             $"• {System.IO.Path.Combine(dir, "Scripts", "SoundVault", "sv_spot_listener.lua")}\n" +
             $"• 安全追加标记区块至 {System.IO.Path.Combine(dir, "Scripts", "__startup.lua")}\n\n" +
             $"不会覆盖你原有的任何 REAPER 脚本，随时可一键移除。是否继续？";
@@ -417,7 +417,7 @@ public partial class SettingsDialog : Window
         if (!MessageDialog.Confirm(
                 this,
                 "移除 REAPER 桥接脚本",
-                $"确定移除 SoundVault 在 {dir} 的桥接脚本与 __startup.lua 启动区块吗？（不会影响你原本的其他脚本）",
+                $"确定移除 SounDrawde 在 {dir} 的桥接脚本与 __startup.lua 启动区块吗？（不会影响你原本的其他脚本）",
                 yesText: "移除",
                 noText: "取消"))
             return;
@@ -650,7 +650,7 @@ public partial class SettingsDialog : Window
         e.Handled = true;
         try
         {
-            Process.Start(new ProcessStartInfo("https://github.com/Edward-Tai/SoundVault/issues/new/choose")
+            Process.Start(new ProcessStartInfo("https://github.com/Edward-Tai/SounDrawde-Public/issues/new/choose")
             { UseShellExecute = true });
         }
         catch { }
@@ -752,13 +752,13 @@ public partial class SettingsDialog : Window
         if (FileAssociation.IsRegistered)
         {
             FileAssociation.Unregister(out var msg);
-            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到音匣」" : "注册右键「添加到音匣」";
+            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」";
             PortableText.Text = msg;
         }
         else
         {
             FileAssociation.Register(out var msg);
-            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到音匣」" : "注册右键「添加到音匣」";
+            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」";
             PortableText.Text = msg;
         }
     }
@@ -801,7 +801,7 @@ public partial class SettingsDialog : Window
 
         var src = SoundVault.App.Services.AppPaths.DataDir;
         var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        var target = System.IO.Path.Combine(dlg.FolderName, "音匣备份_" + stamp);
+        var target = System.IO.Path.Combine(dlg.FolderName, Lang.T("声渊备份_") + stamp);
         try
         {
             System.IO.Directory.CreateDirectory(target);

@@ -375,12 +375,14 @@ Console.WriteLine("Lang");
     Eq("繁體：匯出", "匯出", Lang.T("导出"));
     Eq("繁體：一般", "一般", Lang.T("常规"));
     Eq("繁體：預設", "預設", Lang.T("默认"));
+    Eq("繁體：程式名稱", "聲淵", Lang.T("声渊"));
 
     Lang.Set(Lang.Hans);
     Eq("簡體：保持原文", "设置", Lang.T("设置"));
 
     Lang.Set(Lang.En);
     Eq("英文：设置→Settings", "Settings", Lang.T("设置"));
+    Eq("英文：程式名稱", "SounDrawde", Lang.T("声渊"));
     Eq("英文：界面语言→Language", "Language", Lang.T("界面语言"));
 }
 // ── Ogg 容器嗅探與指紋跳過防死迴圈 ─────────────────────────

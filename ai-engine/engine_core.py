@@ -1,4 +1,4 @@
-"""音匣內建 AI 檢索核心庫：
+"""聲淵內建 AI 檢索核心庫：
 1. 音檔單次讀取與多取樣率同步變體切片（方案 B Sub-clip Indexing：32 kHz 供 CLAP2-Large，16 kHz 供 GLAP/Dasheng）
 2. 選區音訊即時抽取（供波形框選找相似）
 3. 三大引擎封裝：
@@ -32,22 +32,22 @@ INDEX_DIR = "index_full"
 CLAP2_MODEL = "hf-hub:laion/clap2-large-audioxl-s1B"
 PORT = 17860
 
-# 引擎資料夾自己有 config.json（開發機）就照它執行；沒有才用音匣產生的設定（SV_AI_CONFIG）。
+# 引擎資料夾自己有 config.json（開發機）就照它執行；沒有才用聲淵產生的設定（SV_AI_CONFIG）。
 APP_CONFIG = os.environ.get("SV_AI_CONFIG", "").strip()
 APP_MODE = not CONFIG_PATH.exists() and bool(APP_CONFIG)
 _ACTIVE_CONFIG = Path(APP_CONFIG) if APP_MODE else CONFIG_PATH
-# 音匣安裝的 AI 把 GLAP（safetensors 版）與 SONAR 斷詞檔放在自己的模型資料夾；沒設定時用套件預設的下載位置。
+# 聲淵安裝的 AI 把 GLAP（safetensors 版）與 SONAR 斷詞檔放在自己的模型資料夾；沒設定時用套件預設的下載位置。
 GLAP_DIR = os.environ.get("SV_GLAP_DIR", "").strip()
 GLAP_FILES = ("model.safetensors", "sentencepiece.source.256000.model")
 
 # 音效庫清單 [(索引路徑前綴, 根目錄)]。
-# 單庫設定（lib_root）前綴為空字串，索引路徑就是相對路徑；音匣管理的多庫則是「@庫名\\相對路徑」，
+# 單庫設定（lib_root）前綴為空字串，索引路徑就是相對路徑；聲淵管理的多庫則是「@庫名\\相對路徑」，
 # 磁碟機代號或位置改變時只要庫名相同，索引就能沿用。
 LIBRARIES: list[tuple[str, str]] = []
 
 
 def reload_libraries() -> None:
-    """重讀設定檔裡的音效庫（音匣增減音效庫後不必重啟引擎）。"""
+    """重讀設定檔裡的音效庫（聲淵增減音效庫後不必重啟引擎）。"""
     cfg = json.loads(_ACTIVE_CONFIG.read_text(encoding="utf-8-sig")) if _ACTIVE_CONFIG.exists() else {}
     libs: list[tuple[str, str]] = []
     if cfg.get("lib_root"):
@@ -59,7 +59,7 @@ def reload_libraries() -> None:
 
 
 def prefix_of(rel_path: str) -> str | None:
-    """索引路徑屬於哪個音效庫（回傳前綴）；已從音匣移除的庫回傳 None。"""
+    """索引路徑屬於哪個音效庫（回傳前綴）；已從聲淵移除的庫回傳 None。"""
     for prefix, _ in LIBRARIES:
         if rel_path.startswith(prefix):
             return prefix
@@ -95,7 +95,7 @@ def to_rel_path(path: str) -> str | None:
 
 
 def missing_models() -> list[str]:
-    """音匣管理模式下檢查模型檔是否已下載，避免載入時無預警下載數 GB。"""
+    """聲淵管理模式下檢查模型檔是否已下載，避免載入時無預警下載數 GB。"""
     missing = []
     try:
         from huggingface_hub.constants import HF_HUB_CACHE

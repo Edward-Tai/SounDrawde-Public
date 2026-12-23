@@ -746,8 +746,10 @@ public static class Lang
     // ── 英文詞條 ────────────────────────────────────────────
     private static readonly Dictionary<string, string> En_ = new()
     {
-        ["音匣"] = "SoundVault",
-        ["音匣 · 设置"] = "SoundVault · Settings",
+        ["声渊"] = "SounDrawde",
+        ["声渊 SounDrawde"] = "SounDrawde",
+        ["添加到声渊"] = "Add to SounDrawde",
+        ["声渊 · 设置"] = "SounDrawde · Settings",
         ["关于"] = "About",
         ["搜索音效、标签、拼音首字母…"] = "Search sounds, tags, pinyin…",
         ["全部音效"] = "All sounds",
@@ -840,7 +842,7 @@ public static class Lang
         ["把工具栏的「深度」打开，可以把子文件夹里的音效也列出来。"] = "Turn on Deep to include subfolders.",
         ["点卡片右上角的爱心即可收藏，收藏过的声音都会集中在这里。"] = "Click the heart on a card to favorite it.",
         ["快捷搜索"] = "Quick search",
-        ["打开音匣"] = "Open SoundVault",
+        ["打开声渊"] = "Open SounDrawde",
         ["退出"] = "Quit",
         ["循环：整段"] = "Loop: whole",
         ["归一化"] = "Normalize",
@@ -864,8 +866,8 @@ public static class Lang
         ["正在取消…"] = "Cancelling…",
         ["缩小到底部"] = "Minimize to the bottom",
         ["点击展开进度"] = "Click to show details",
-        ["音匣免费、开源、无广告，也没有付费版。如果它帮到了你，可以请作者喝杯咖啡——完全自愿。"] =
-            "SoundVault is free, open-source and ad-free. If it helped you, you can buy the author a coffee — entirely optional.",
+        ["声渊免费、开源、无广告，也没有付费版。如果它帮到了你，可以请作者喝杯咖啡——完全自愿。"] =
+            "SounDrawde is free, open-source and ad-free. If it helped you, you can buy the author a coffee — entirely optional.",
         ["微信赞赏"] = "WeChat tip",
         ["支付宝"] = "Alipay",
         ["爱发电"] = "Afdian",
@@ -883,7 +885,7 @@ public static class Lang
         ["选中音效后右键「添加到群组」"] = "Right-click a sound to add to a collection",
         ["音效"] = "Sounds",
         ["把素材包文件夹拖到左边"] = "Drop a sound pack folder here",
-        ["音匣会递归扫描其中的音频文件、建立波形与索引。"] = "SoundVault scans it recursively and builds waveforms.",
+        ["声渊会递归扫描其中的音频文件、建立波形与索引。"] = "SounDrawde scans it recursively and builds waveforms.",
         ["只建索引：不移动、不复制、不修改你的任何文件。"] = "Index only: nothing is moved, copied or modified.",
         ["选择文件夹…"] = "Choose folder…",
         ["名称 ↑"] = "Name ↑",
@@ -891,9 +893,9 @@ public static class Lang
         ["还没有音效"] = "No sounds yet",
         ["添加文件夹"] = "Add folder",
         ["打开文件夹"] = "Open folder",
-        ["音匣会递归扫描其中的音频文件，建立波形与索引。 只建索引：不移动、不复制、不修改你的任何文件。"] =
-            "SoundVault scans it recursively and builds waveforms. Index only: nothing is moved or modified.",
-        ["音匣会递归扫描其中的音频文件，建立波形与索引。"] = "SoundVault scans it recursively and builds waveforms.",
+        ["声渊会递归扫描其中的音频文件，建立波形与索引。 只建索引：不移动、不复制、不修改你的任何文件。"] =
+            "SounDrawde scans it recursively and builds waveforms. Index only: nothing is moved or modified.",
+        ["声渊会递归扫描其中的音频文件，建立波形与索引。"] = "SounDrawde scans it recursively and builds waveforms.",
         ["只建索引：不移动、不复制、不修改你的任何文件。"] = "Index only: nothing is moved or modified.",
         ["扬声器 · 默认"] = "Speaker · default",
         ["扬声器"] = "Speaker",
@@ -926,7 +928,7 @@ public static class Lang
         ["这台电脑尚未安装 AI，仍可使用一般关键字搜索"] = "AI is not installed on this computer. Keyword search still works",
         ["这台电脑尚未安装 AI，仍可使用一般关键字搜索。"] = "AI is not installed on this computer. Keyword search still works.",
         ["尚未建立 AI 索引，请到「设置 → AI 与语义」建立"] = "No AI index yet. Build it in Settings → AI",
-        ["尚未建立 AI 索引。会分析音匣里的所有音效库，可以随时停止、下次继续。"] = "No AI index yet. Building analyzes every library in SoundVault. You can stop anytime and resume later.",
+        ["尚未建立 AI 索引。会分析声渊里的所有音效库，可以随时停止、下次继续。"] = "No AI index yet. Building analyzes every library in SounDrawde. You can stop anytime and resume later.",
         ["AI 索引还没建立完成，可以从上次停下的地方继续。"] = "The AI index is unfinished. You can resume where it stopped.",
         ["建立 AI 索引"] = "Build AI index",
         ["继续建立索引"] = "Resume building",
@@ -940,7 +942,7 @@ public static class Lang
         ["音效库未连接（保留原索引）："] = "Libraries not connected (index kept): ",
         ["AI 索引更新失败："] = "AI index update failed: ",
         ["没有侦测到可用的 NVIDIA 显卡，只能用处理器计算，音档多的时候会非常慢。\n可以随时停止，下次从中断处继续。"] = "No usable NVIDIA GPU found. Building on the CPU is very slow for large libraries.\nYou can stop anytime and resume later.",
-        ["这些音效库已经从音匣移除，要一并清除它们的 AI 索引吗？\n清除后若再加回来，需要重新计算。"] = "These libraries were removed from SoundVault. Remove their AI index too?\nIf you add them back later, they must be analyzed again.",
+        ["这些音效库已经从声渊移除，要一并清除它们的 AI 索引吗？\n清除后若再加回来，需要重新计算。"] = "These libraries were removed from SounDrawde. Remove their AI index too?\nIf you add them back later, they must be analyzed again.",
         ["两边的 AI 索引格式不同（单一音效库与多音效库），不能互相覆盖。"] = "The two AI indexes use different formats (single library vs. multiple libraries) and cannot replace each other.",
         ["AI 安装中…"] = "Installing AI…",
         ["安装 AI"] = "Install AI",

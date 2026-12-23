@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    音匣核心库（1.0.4.5）：索引库、语义向量、指纹、CLAP 推理、词表翻译、日志、路径。
+    声渊核心库（1.0.4.5）：索引库、语义向量、指纹、CLAP 推理、词表翻译、日志、路径。
     **不依赖 WPF** —— 这样单测可以直接 ProjectReference 过来，不用再一个个 <Compile Include> 挂文件。
 
     命名空间保持 SoundVault.App.Services 不变：App 侧代码一行都不用改（纯搬家）。

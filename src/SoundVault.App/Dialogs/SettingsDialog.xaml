@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:services="clr-namespace:SoundVault.App.Services"
-        Title="音匣 · 设置" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="声渊 · 设置" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Width="760" Height="640" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" ResizeMode="NoResize"
         FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}" Foreground="{DynamicResource TextPrimary}"
@@ -703,7 +703,7 @@
                                     </StackPanel>
 
                                     <CheckBox x:Name="SpotBringReaperFrontBox" Style="{StaticResource Check}" Margin="0,8,0,0"
-                                              Content="REAPER 投递后切到前景（默认留在音匣连续挑音）"/>
+                                              Content="REAPER 投递后切到前景（默认留在声渊连续挑音）"/>
 
                                     <TextBlock x:Name="ReaperBridgeStatusText" Text="" Style="{StaticResource Hint}"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -769,11 +769,11 @@
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="文件关联" Style="{StaticResource CardTitle}"/>
-                                    <TextBlock Text="在资源管理器里右键音效文件，多一项「添加到音匣」。只写 HKCU，不需要管理员权限。"
+                                    <TextBlock Text="在资源管理器里右键音效文件，多一项「添加到声渊」。只写 HKCU，不需要管理员权限。"
                                                Style="{StaticResource Hint}"/>
                                     <Border x:Name="AssocBtn" Style="{StaticResource Btn}" HorizontalAlignment="Left"
                                             Margin="0,8,0,0" MouseLeftButtonDown="Assoc_Click">
-                                        <TextBlock x:Name="AssocText" Text="注册右键「添加到音匣」" Style="{StaticResource BtnText}"/>
+                                        <TextBlock x:Name="AssocText" Text="注册右键「添加到声渊」" Style="{StaticResource BtnText}"/>
                                     </Border>
                                     <TextBlock Text="支持 .wav .mp3 .flac .aif .aiff .ogg .m4a" Style="{StaticResource Hint}"/>
                                 </StackPanel>
@@ -793,7 +793,7 @@
                                         <TextBox x:Name="SyncDirBox" Background="Transparent" BorderThickness="0"
                                                  Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource Accent}"
                                                  VerticalContentAlignment="Center" FontSize="{DynamicResource FontSide}"
-                                                 ToolTip="例如 D:\Dropbox\SoundVault-Sync"/>
+                                                 ToolTip="例如 D:\Dropbox\SounDrawde-Sync"/>
                                     </Border>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <Border Style="{StaticResource Btn}" Margin="0,0,8,0" MouseLeftButtonDown="SyncBrowse_Click">
@@ -917,7 +917,7 @@
 
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
-                                    <TextBlock Text="音匣 SoundVault" Style="{StaticResource CardTitle}" FontSize="{DynamicResource FontCard}"/>
+                                    <TextBlock Text="声渊 SounDrawde" Style="{StaticResource CardTitle}" FontSize="{DynamicResource FontCard}"/>
                                     <TextBlock Text="本地音效库管理器。只给音效建索引，不移动、不复制、不修改你的文件。"
                                                Style="{StaticResource Hint}"/>
                                     <TextBlock Text="评分、标签、群组存在 store.json；波形与元信息存在 index.db，删了会自动重建。"
@@ -948,7 +948,7 @@
                                        Text="内置三模 AI 引擎：在搜索框点「AI 白话」或输入 ~描述 按回车可用自然语言搜音；右键音效「找相似…」或框选波形「用选区找相似…」可按声音特征找替代素材。"/>
 
                             <CheckBox x:Name="AiAutoStartBox" Style="{StaticResource Check}" Margin="0,8,0,0"
-                                      Content="随音匣开启自动在背景载入 AI 引擎（常驻约 2.8 GB VRAM）"/>
+                                      Content="随声渊开启自动在背景载入 AI 引擎（常驻约 2.8 GB VRAM）"/>
 
                             <CheckBox x:Name="AiExcludeVoBox" Style="{StaticResource Check}" Margin="0,8,0,0"
                                       Content="默认排除人声与台词（VO 过滤与负向人声抑制）"/>

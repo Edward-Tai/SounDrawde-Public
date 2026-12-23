@@ -4,7 +4,7 @@
         xmlns:svc="clr-namespace:SoundVault.App.Services"
         xmlns:controls="clr-namespace:SoundVault.App.Controls"
           xmlns:services="clr-namespace:SoundVault.App.Services"
-        Title="音匣 SoundVault" Width="1280" Height="800" MinWidth="1040" MinHeight="640"
+        Title="声渊" Width="1280" Height="800" MinWidth="1040" MinHeight="640"
         WindowStyle="None" ResizeMode="CanResize" AllowsTransparency="False"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBg}"
         FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}" UseLayoutRounding="True"
@@ -974,14 +974,14 @@
                             ToolTip="收起左栏（Ctrl+B）"/>
                       <Image Width="18" Height="18" Stretch="Uniform" Source="/Assets/logo-256.png"
                              RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
-                    <TextBlock Text="音匣" FontWeight="SemiBold" FontSize="{DynamicResource FontCard}" Margin="8,0,0,0"
+                    <TextBlock Text="声渊" FontWeight="SemiBold" FontSize="{DynamicResource FontCard}" Margin="8,0,0,0"
                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <!-- v1.0.4：去掉标题栏的库名标签（面包屑里已经有完整库名，这里重复且占地方） -->
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Button x:Name="PinBtn" Style="{StaticResource IconBtn}" Content="&#xE840;" Click="PinBtn_Click"
-                            ToolTip="窗口置顶：开着时音匣盖在别的软件上面，方便往 DAW 里拖"/>
+                            ToolTip="窗口置顶：开着时声渊盖在别的软件上面，方便往 DAW 里拖"/>
                     <Button x:Name="SettingsBtn" Style="{StaticResource IconBtn}" Content="&#xE713;" ToolTip="设置" Click="SettingsBtn_Click"/>
                     <Button Style="{StaticResource IconBtn}" Content="&#xE921;" Click="MinBtn_Click" ToolTip="最小化"/>
                     <Button Style="{StaticResource IconBtn}" Content="&#xE922;" Click="MaxBtn_Click" ToolTip="最大化"/>
@@ -2080,7 +2080,7 @@
                                     BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" HorizontalAlignment="Center"/>
                             <TextBlock Text="把素材包文件夹拖到左边" FontSize="{DynamicResource FontTitle}" FontWeight="SemiBold" Margin="0,8"
                                        HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock Text="音匣会递归扫描其中的音频文件，建立波形与索引。&#x0a;只建索引：不移动、不复制、不修改你的任何文件。"
+                            <TextBlock Text="声渊会递归扫描其中的音频文件，建立波形与索引。&#x0a;只建索引：不移动、不复制、不修改你的任何文件。"
                                        TextAlignment="Center" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontCard}"
                                        LineHeight="22"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">

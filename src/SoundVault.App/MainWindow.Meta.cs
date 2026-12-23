@@ -371,7 +371,7 @@ public partial class MainWindow
         if (_detailItem is null) return;
 
         string? typed = Dialogs.InputDialog.Ask(this, "自定义二级分类",
-            "写一个二级名（只存进音匣的索引库，不改文件、不写进官方表）", "");
+            "写一个二级名（只存进声渊的索引库，不改文件、不写进官方表）", "");
 
         if (string.IsNullOrWhiteSpace(typed)) return;
 

@@ -5,7 +5,7 @@ using System.Text;
 namespace SoundVault.App.Services;
 
 /// <summary>
-/// 资源管理器右键「添加到音匣」：给音频扩展名登记 SystemFileAssociations\shell 命令。
+/// 资源管理器右键「添加到声渊」：给音频扩展名登记 SystemFileAssociations\shell 命令。
 /// 只写 HKCU，不需要管理员权限。
 /// </summary>
 public static class FileAssociation
@@ -35,14 +35,14 @@ public static class FileAssociation
             {
                 using var shell = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(
                     $@"Software\Classes\SystemFileAssociations\{ext}\shell\{Verb}");
-                shell.SetValue("", "添加到音匣");
+                shell.SetValue("", Lang.T("添加到声渊"));
                 shell.SetValue("Icon", exe);
 
                 using var cmd = shell.CreateSubKey("command");
                 cmd.SetValue("", $"\"{exe}\" --add \"%1\"");
                 ok++;
             }
-            message = $"已给 {ok} 种音频格式加上右键「添加到音匣」。";
+            message = $"已给 {ok} 种音频格式加上右键「添加到声渊」。";
         }
         catch (Exception ex)
         {
@@ -120,7 +120,7 @@ public static class FileAssociation
             try
             {
                 if (p.MainWindowHandle == IntPtr.Zero) continue;
-                if (p.ProcessName is not ("音匣" or "SoundVault.App")) continue;
+                if (p.ProcessName is not ("聲淵" or "音匣" or "SoundVault.App")) continue;
                 found = p.MainWindowHandle;
                 break;
             }

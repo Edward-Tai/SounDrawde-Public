@@ -1,4 +1,4 @@
-"""音匣 Python AI 引擎安全性與邊界回歸測試（免載入大模型，離線快速執行）。"""
+"""聲淵 Python AI 引擎安全性與邊界回歸測試（免載入大模型，離線快速執行）。"""
 import io
 import json
 import os
@@ -128,7 +128,7 @@ class ShortAudioTests(unittest.TestCase):
 
 
 class MultiLibraryTests(unittest.TestCase):
-    """音匣管理的多音效庫：路徑對應、離線保留與移除。"""
+    """聲淵管理的多音效庫：路徑對應、離線保留與移除。"""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

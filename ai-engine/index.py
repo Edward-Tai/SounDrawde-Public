@@ -1,7 +1,7 @@
-"""音匣 AI 索引建置與維護器（CLAP2-Large + GLAP + Dasheng 三模型對齊）：
+"""聲淵 AI 索引建置與維護器（CLAP2-Large + GLAP + Dasheng 三模型對齊）：
   1. --backfill clap2 --out index_full   依既有 glap/paths.json 補建 CLAP2-Large 向量（支援斷點續跑）
   2. --update --out index_full           增量掃描音效庫新增 / 修改 / 移除，三模型同步更新；
-                                         還沒有索引時（僅限音匣管理模式）從零建立，可中斷後接續
+                                         還沒有索引時（僅限聲淵管理模式）從零建立，可中斷後接續
 """
 import argparse
 import gc
@@ -43,7 +43,7 @@ PENDING_DIR = "_update_pending"
 BACKFILL_DIR = "_backfill"
 STATUS_FILE = "_update_status.json"
 COMMIT_FILE = "COMMIT"             # 三模型的新索引都已備妥、正在換上；中斷後先把這一步做完
-LIBRARIES_FILE = "libraries.json"  # 音匣管理模式的索引標記（與單庫索引路徑格式不同，不可互相同步）
+LIBRARIES_FILE = "libraries.json"  # 聲淵管理模式的索引標記（與單庫索引路徑格式不同，不可互相同步）
 DECODE_RULES_FILE = "decode_rules.txt"
 DECODE_RULES = 2                   # 放寬「哪些音檔可分析」時加 1，下次更新會重試先前失敗的檔案一次
 MODIFIED_CONFIRM_RATIO = 0.05
@@ -729,7 +729,7 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
     if (out_root / PENDING_DIR / "plan.json").exists():
         plan = json.loads((out_root / PENDING_DIR / "plan.json").read_text(encoding="utf-8"))
         if any(prefix_of(r) is None for r in plan["embed"]):
-            # 其間有音效庫被移出音匣：原計畫已不適用，重新比對（已算好的批次無法對應，只能重算）
+            # 其間有音效庫被移出聲淵：原計畫已不適用，重新比對（已算好的批次無法對應，只能重算）
             print("音效庫清單已變更，重新比對…", flush=True)
             shutil.rmtree(out_root / PENDING_DIR)
         else:
@@ -761,7 +761,7 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
         if offline:
             offline_note = f"｜未連接、保留原索引：{'、'.join(p.strip('@').rstrip(chr(92)) for p in offline)}"
 
-        # 離線的庫沿用上次的紀錄；已移出音匣的庫，使用者同意清除前也先保留
+        # 離線的庫沿用上次的紀錄；已移出聲淵的庫，使用者同意清除前也先保留
         def _keep_as_is(rel: str) -> bool:
             prefix = prefix_of(rel)
             return prefix in offline or (prefix is None and not purge_removed)
@@ -892,7 +892,7 @@ def main():
     ap.add_argument("--retry-failed", action="store_true")
     ap.add_argument("--yes", action="store_true", help="非互動模式自動確認一般提示（不包含大量誤刪保護）")
     ap.add_argument("--force-delete", action="store_true", help="非互動模式下強制允許超過閾值的大量移除或重算")
-    ap.add_argument("--purge-removed", action="store_true", help="清除已從音匣移除的音效庫索引")
+    ap.add_argument("--purge-removed", action="store_true", help="清除已從聲淵移除的音效庫索引")
     args = ap.parse_args()
 
     out_root = HERE / args.out

@@ -86,7 +86,7 @@ public sealed class AiRuntime
 
     public bool IsUsable => ReadMarker() is { Verified: true };
 
-    /// <summary>只用音匣自己的 Python 套件與模型，不讀也不寫使用者電腦上的其他 Python 環境與快取。</summary>
+    /// <summary>只用聲淵自己的 Python 套件與模型，不讀也不寫使用者電腦上的其他 Python 環境與快取。</summary>
     public void ApplyEnvironment(IDictionary<string, string?> env, bool forceCpu)
     {
         foreach (var name in new[] { "PYTHONHOME", "PYTHONPATH", "PYTHONSTARTUP", "HUGGINGFACE_HUB_CACHE" }) env.Remove(name);
@@ -103,7 +103,7 @@ public sealed class AiRuntime
 }
 
 /// <summary>
-/// 下載並安裝 AI（Python、套件、模型），全部放在音匣的資料資料夾，不影響系統上的 Python。
+/// 下載並安裝 AI（Python、套件、模型），全部放在聲淵的資料資料夾，不影響系統上的 Python。
 /// 每個檔案核對 SHA-256 才使用；中斷後從停下的位元組繼續。
 /// </summary>
 public sealed class AiInstaller
@@ -139,7 +139,7 @@ public sealed class AiInstaller
         Lock = AiPackageLock.Parse(File.ReadAllText(Path.Combine(engineDir, "packages.lock.json"), Encoding.UTF8));
     }
 
-    /// <summary>音匣隨附引擎時才能安裝；開發機的引擎自帶 config.json，不經過這裡。</summary>
+    /// <summary>聲淵隨附引擎時才能安裝；開發機的引擎自帶 config.json，不經過這裡。</summary>
     public static AiInstaller? TryCreate(string appDir, string aiDir)
     {
         string dir = Path.Combine(appDir, "ai-engine");
@@ -237,7 +237,7 @@ public sealed class AiInstaller
     private async Task InstallAsync(bool gpu, CancellationToken ct)
     {
         if (Runtime.Root.Length + LongestInnerPath > 259)
-            throw new InvalidOperationException("音匣的資料夾路徑太長，AI 套件無法安裝。請把音匣移到較短的路徑再試。");
+            throw new InvalidOperationException("聲淵的資料夾路徑太長，AI 套件無法安裝。請把聲淵移到較短的路徑再試。");
 
         bool needVc = !HasVcRuntime();
         var (_, disk) = Remaining(gpu, needVc);

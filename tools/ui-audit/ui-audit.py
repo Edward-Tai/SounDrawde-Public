@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""音匣 UI 一致性检查（规范 §9）
+"""声渊 UI 一致性检查（规范 §9）
 
 用法：
     python tools/ui-audit/ui-audit.py [仓库 src 路径]
@@ -168,7 +168,7 @@ def main():
     check(len(paddings) <= 10, "Padding 组合 = %d（应 ≤10）" % len(paddings), hard=False)
 
     out = []
-    out.append("音匣 UI 检查（规范 §9）  根目录：" + root)
+    out.append("声渊 UI 检查（规范 §9）  根目录：" + root)
     out.append("")
     out.append("| 指标 | 现值 | 阈值 |")
     out.append("|---|---|---|")

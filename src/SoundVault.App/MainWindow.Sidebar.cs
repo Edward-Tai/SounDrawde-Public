@@ -84,7 +84,7 @@ public partial class MainWindow
         {
             Services.Log.Error("导入", "索引库不可用（_indexer 为 null），已中止导入");
             Dialogs.MessageDialog.Show(this, "索引库打不开，导入已中止",
-                "音匣的索引库（index.db）这次没能打开，导入会得到空文件夹，所以先停下。\n\n" +
+                "声渊的索引库（index.db）这次没能打开，导入会得到空文件夹，所以先停下。\n\n" +
                 "常见原因：上次被强制结束，留下了损坏的缓存文件；或磁盘空间 / 权限异常。\n" +
                 "重启软件会自动尝试修复（坏库改名留档为 index.db.broken-时间），再导入一次即可。",
                 "知道了", () => { });
@@ -407,7 +407,7 @@ public partial class MainWindow
     private void RenameLibrary(FolderItem node)
     {
         var current = _store.NameOf(node.Path);
-        var name = InputDialog.Ask(this, "重命名库", "只改音匣里显示的名字，磁盘上的文件夹不受影响。", current, "改好");
+        var name = InputDialog.Ask(this, "重命名库", "只改声渊里显示的名字，磁盘上的文件夹不受影响。", current, "改好");
         if (name is null || name == current) return;
 
         _store.LibraryNames[node.Path] = name;
@@ -456,7 +456,7 @@ public partial class MainWindow
     private void RemoveLibrary(FolderItem node)
     {
         var name = _store.NameOf(node.Path);
-        var tooltip = $"音匣里不再显示「{name}」以及它的索引（评分、标签也会一起清掉）。\n磁盘上的文件不会被删除。";
+        var tooltip = $"声渊里不再显示「{name}」以及它的索引（评分、标签也会一起清掉）。\n磁盘上的文件不会被删除。";
 
         if (!MessageDialog.Confirm(this, "移除这个库", tooltip, "移除", "取消")) return;
         Services.Log.Info("删库", $"移除库 name={name} path={node.Path}（磁盘文件不动）");

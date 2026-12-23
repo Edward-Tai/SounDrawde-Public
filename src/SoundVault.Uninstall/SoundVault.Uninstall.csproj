@@ -8,8 +8,8 @@
     <UseWPF>false</UseWPF>
     <ApplicationIcon>..\SoundVault.Setup\Assets\app.ico</ApplicationIcon>
     <Version>1.0</Version>
-    <Product>音匣 SoundVault 卸载程序</Product>
-    <AssemblyName>卸载 音匣</AssemblyName>
+    <Product>聲淵 解除安裝</Product>
+    <AssemblyName>解除安裝</AssemblyName>
     <RootNamespace>SoundVault.Uninstall</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <!-- 卸载器要小：不内嵌任何东西、框架依赖 -->

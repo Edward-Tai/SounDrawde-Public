@@ -6,21 +6,21 @@ using SoundVault.Setup;
 namespace SoundVault.Uninstall;
 
 /// <summary>
-/// 音匣卸载器（独立小程序，几十 KB）。
+/// 声渊卸载器（独立小程序，几十 KB）。
 ///
-/// 以前卸载器是"把 127 MB 的安装包复制一份改名成 卸载 音匣.exe"，光卸载器就比主程序还大。
-/// 现在改成这个独立项目：只做三件事 —— 删快捷方式、删注册表、删音匣自己的文件（照 manifest.json）。
-/// 音匣还开着就请用户先关，不强制结束；data\ 与用户放进来的文件一律保留。
+/// 以前卸载器是"把 127 MB 的安装包复制一份改名成 解除安裝.exe"，光卸载器就比主程序还大。
+/// 现在改成这个独立项目：只做三件事 —— 删快捷方式、删注册表、删声渊自己的文件（照 manifest.json）。
+/// 声渊还开着就请用户先关，不强制结束；data\ 与用户放进来的文件一律保留。
 ///
 /// 用法：
-///   卸载 音匣.exe                  → 弹确认框
-///   卸载 音匣.exe --uninstall --yes → 静默卸载（安装器升级时用）
-///   卸载 音匣.exe --dir "D:\x"      → 指定目录（默认用自己所在的目录）
+///   解除安裝.exe                  → 弹确认框
+///   解除安裝.exe --uninstall --yes → 静默卸载（安装器升级时用）
+///   解除安裝.exe --dir "D:\x"      → 指定目录（默认用自己所在的目录）
 /// </summary>
 internal static class Program
 {
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundVault";
-    private const string AppLinkName = "音匣 SoundVault.lnk";
+    private const string AppLinkName = "聲淵.lnk";
 
     [STAThread]
     private static int Main(string[] args)
@@ -28,12 +28,12 @@ internal static class Program
         var silent = args.Any(a => a.Equals("--yes", StringComparison.OrdinalIgnoreCase));
         var dir = ReadArg(args, "--dir") ?? AppContext.BaseDirectory.TrimEnd('\\');
 
-        const string title = "解除安裝 音匣 SoundVault";
+        const string title = "解除安裝 聲淵";
 
         if (!LooksLikeInstallDir(dir))
         {
             if (!silent)
-                MessageBox(IntPtr.Zero, $"這個位置看起來不是音匣的安裝資料夾，為了安全沒有刪除：\n\n{dir}", title, 0x00000030);
+                MessageBox(IntPtr.Zero, $"這個位置看起來不是聲淵的安裝資料夾，為了安全沒有刪除：\n\n{dir}", title, 0x00000030);
             return Abort(2, "not-install-dir", dir);
         }
 
@@ -48,7 +48,7 @@ internal static class Program
         if (!silent)
         {
             var answer = MessageBox(IntPtr.Zero,
-                $"要從這台電腦解除安裝「音匣 SoundVault」嗎？\n\n安裝位置：{dir}\n\n" +
+                $"要從這台電腦解除安裝「聲淵」嗎？\n\n安裝位置：{dir}\n\n" +
                 "只會移除程式；音效庫設定、評分、標籤、收藏與索引都會保留。",
                 title,
                 0x00000004 /* MB_YESNO */ | 0x00000040 /* MB_ICONINFORMATION */);
@@ -56,13 +56,13 @@ internal static class Program
             if (answer != 6 /* IDYES */) return 0;
         }
 
-        // ① 音匣还开着：请用户自己关（可能有没存的东西），静默模式直接放弃
+        // ① 声渊还开着：请用户自己关（可能有没存的东西），静默模式直接放弃
         while (InstallLayout.RunningFrom(dir) > 0)
         {
             if (silent) return Abort(3, "app-running", dir);
 
             if (MessageBox(IntPtr.Zero,
-                    "音匣正在執行，請先退出再按「重試」。\n\n如果關掉視窗後還在系統匣（工作列右下角），請在圖示上按右鍵退出。",
+                    "聲淵正在執行，請先退出再按「重試」。\n\n如果關掉視窗後還在系統匣（工作列右下角），請在圖示上按右鍵退出。",
                     title, 0x00000005 /* MB_RETRYCANCEL */ | 0x00000030) != 4 /* IDRETRY */) return 0;
         }
 
@@ -97,7 +97,7 @@ internal static class Program
             }
             catch
             {
-                if (!silent) MessageBox(IntPtr.Zero, "沒有取得系統管理員權限，音匣沒有被移除。", title, 0x00000030);
+                if (!silent) MessageBox(IntPtr.Zero, "沒有取得系統管理員權限，聲淵沒有被移除。", title, 0x00000030);
                 return Abort(5, "no-permission", dir);
             }
         }
@@ -115,18 +115,22 @@ internal static class Program
         if (registered.Length == 0 || InstallLayout.SameDir(registered, dir))
         {
             var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-            Try(errors, () => DeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppLinkName)));
-            Try(errors, () => DeleteFile(Path.Combine(programs, AppLinkName)));
-            Try(errors, () => DeleteFile(Path.Combine(programs, "音匣 SoundVault", AppLinkName)));      // 很旧的版本放在同名文件夹里
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            foreach (var link in new[] { AppLinkName, InstallLayout.OldLinkName })
+            {
+                Try(errors, () => DeleteFile(Path.Combine(desktop, link)));
+                Try(errors, () => DeleteFile(Path.Combine(programs, link)));
+            }
+            Try(errors, () => DeleteFile(Path.Combine(programs, InstallLayout.OldMenuFolder, InstallLayout.OldLinkName)));      // 很旧的版本放在同名文件夹里
             Try(errors, () =>
             {
-                var folder = Path.Combine(programs, "音匣 SoundVault");
+                var folder = Path.Combine(programs, InstallLayout.OldMenuFolder);
                 if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
             });
             Try(errors, () => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
         }
 
-        // ④ 删程序文件：只删清单里音匣自己的文件；正在运行的自己留到最后交给 cmd
+        // ④ 删程序文件：只删清单里声渊自己的文件；正在运行的自己留到最后交给 cmd
         var self = Environment.ProcessPath ?? "";
         var files = InstallLayout.ProgramFiles(dir);
 
@@ -158,7 +162,7 @@ internal static class Program
             MessageBox(IntPtr.Zero, errors.Count > 0
                     ? "已解除安裝，但有幾項沒有刪除：\n\n" + string.Join("\n", errors.Take(6))
                     : leftover
-                        ? $"已解除安裝。\n\n資料夾裡還有不屬於音匣程式的檔案，所以保留：\n{dir}"
+                        ? $"已解除安裝。\n\n資料夾裡還有不屬於聲淵程式的檔案，所以保留：\n{dir}"
                         : "已解除安裝。\n\n評分、標籤與索引保留在 %LOCALAPPDATA%\\SoundVault，需要完全清除時可以自行刪除該資料夾。",
                 title, 0x00000040 /* MB_ICONINFORMATION */);
 
@@ -206,7 +210,7 @@ internal static class Program
         if (File.Exists(path)) File.Delete(path);
     }
 
-    /// <summary>读 "--dir 值"：值里可能带空格（"D:\我的 音效\音匣"），要把后续片段拼回去。</summary>
+    /// <summary>读 "--dir 值"：值里可能带空格（"D:\我的 音效\声渊"），要把后续片段拼回去。</summary>
     private static string? ReadArg(string[] args, string name)
     {
         for (int i = 0; i < args.Length; i++)
@@ -225,7 +229,7 @@ internal static class Program
     }
 
     /// <summary>
-    /// 安全闸：只允许删"看起来确实是音匣安装目录"的地方。
+    /// 安全闸：只允许删"看起来确实是声渊安装目录"的地方。
     /// 防止 --dir 传错（或被路径里的空格截断）时误删别的目录 —— 这条比什么都重要。
     /// </summary>
     private static bool LooksLikeInstallDir(string dir)

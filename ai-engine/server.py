@@ -1,4 +1,4 @@
-"""音匣內建 AI 背景服務（純本機 JSON API，無瀏覽器介面）：
+"""聲淵內建 AI 背景服務（純本機 JSON API，無瀏覽器介面）：
   - CLAP2-Large + GLAP 雙模白話搜尋（含遊戲音效詞庫、繁轉簡、關鍵字路徑加權、人聲抑制、雙模共識）
   - CLAP2-Large + GLAP + Dasheng 三模合力以音搜聲（支援 3 種權重配方、選區即時抽向量、人聲過濾）
   - 非同步載入索引與模型、一鍵觸發增量更新並自動熱重載
@@ -544,7 +544,7 @@ def _top_unique_file_indices(total_scores: np.ndarray, base_paths: list[str], k:
             break
         bp = base_paths[i]
         if APP_MODE and not _to_full_path(bp):
-            continue     # 已移出音匣、但使用者選擇保留索引的庫
+            continue     # 已移出聲淵、但使用者選擇保留索引的庫
         if bp not in seen:
             seen.add(bp)
             top_files.append((bp, i))
@@ -701,7 +701,7 @@ def _refresh_libraries():
 
 
 def _managed_status() -> dict:
-    """音匣管理模式才有的資訊：音效庫是否連接、已移除但仍有索引的庫、是否有未完成的進度。"""
+    """聲淵管理模式才有的資訊：音效庫是否連接、已移除但仍有索引的庫、是否有未完成的進度。"""
     _refresh_libraries()
     root = HERE / _ACTIVE_INDEX_DIR
     current = dict(LIBRARIES)
@@ -1142,7 +1142,7 @@ def api_update_start():
         if APP_MODE:
             reload_libraries()
             if not LIBRARIES:
-                return jsonify({"started": False, "message": "請先在音匣加入音效庫"})
+                return jsonify({"started": False, "message": "請先在聲淵加入音效庫"})
         _UPDATE_STOP = False
         _write_update_status("scanning", "正在準備…")
         _STATE["state"] = "updating"
@@ -1365,7 +1365,7 @@ def _compute_dasheng_duplicates(
 
     groups_out = []
     for root, members in groups_dict.items():
-        members = sorted(m for m in members if _to_full_path(m))     # 已移出音匣的庫不列入
+        members = sorted(m for m in members if _to_full_path(m))     # 已移出聲淵的庫不列入
         if len(members) < 2:
             continue
         groups_out.append({

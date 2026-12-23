@@ -1,7 +1,7 @@
 <Window x:Class="SoundVault.Setup.SetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="安裝 音匣 SoundVault" Width="520" Height="400" WindowStyle="None"
+        Title="安裝 聲淵" Width="520" Height="400" WindowStyle="None"
         ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Background="#FF141821" FontFamily="Microsoft JhengHei UI, Microsoft YaHei UI" FontSize="{DynamicResource FontCard}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display"
@@ -98,10 +98,8 @@
                 <StackPanel VerticalAlignment="Top" Margin="0,40,0,0">
                     <Image Width="88" Height="88" Stretch="Uniform" Source="/Assets/logo-256.png"
                            RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center"/>
-                    <TextBlock Text="音匣" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold" Foreground="White"
+                    <TextBlock Text="聲淵" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold" Foreground="White"
                                HorizontalAlignment="Center" Margin="0,14,0,0"/>
-                    <TextBlock Text="SoundVault" FontSize="{DynamicResource FontSide}" Foreground="#DDEDE9FF"
-                               HorizontalAlignment="Center" Margin="0,2,0,0"/>
                 </StackPanel>
 
                 <StackPanel VerticalAlignment="Bottom" Margin="18,0,0,16">
@@ -125,7 +123,7 @@
 
                     <!-- ① 欢迎 -->
                     <StackPanel x:Name="PageWelcome" Visibility="Collapsed">
-                        <TextBlock Text="歡迎使用 音匣 SoundVault" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="歡迎使用 聲淵" Style="{StaticResource PageTitle}"/>
                         <TextBlock Margin="0,8,0,0" Style="{StaticResource PageHint}"
                                    Text="安裝前注意事項："/>
 
@@ -233,7 +231,7 @@
 
                         <TextBlock x:Name="FinishShortcutText" Margin="0,10,0,0" Style="{StaticResource PageHint}" Text=""/>
 
-                        <CheckBox x:Name="LaunchBox" Content="立即啟動 音匣" IsChecked="True"
+                        <CheckBox x:Name="LaunchBox" Content="立即啟動 聲淵" IsChecked="True"
                                   Foreground="#FFC8D0DE" Margin="0,14,0,0"/>
 
                         <TextBlock x:Name="FinishDataText" Margin="0,14,0,0" Style="{StaticResource PageHint}" Text=""/>

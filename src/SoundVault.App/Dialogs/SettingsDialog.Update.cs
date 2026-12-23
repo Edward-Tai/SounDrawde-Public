@@ -64,7 +64,7 @@ public partial class SettingsDialog
                 if (hasUrl && answer == MessageBoxResult.Yes)
                 {
                     try { Process.Start(new ProcessStartInfo(result.Info.Url) { UseShellExecute = true }); }
-                    catch (Exception ex) { MessageBox.Show(this, "打不开浏览器：" + ex.Message, "音匣"); }
+                    catch (Exception ex) { MessageBox.Show(this, "打不开浏览器：" + ex.Message, Lang.T("声渊")); }
                 }
             }
             else if (result.Status == UpdateStatus.Failed || result.Status == UpdateStatus.NoFeed)

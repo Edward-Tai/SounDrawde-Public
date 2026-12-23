@@ -45,9 +45,9 @@ internal static class SetupTests
         }
 
         var std = Path.Combine(root, "std");
-        Put(std, "音匣.exe");
+        Put(std, "聲淵.exe");
         var port = Path.Combine(root, "port");
-        Put(port, "音匣.exe"); Put(port, "portable.txt");
+        Put(port, "聲淵.exe"); Put(port, "portable.txt");
         var other = Path.Combine(root, "other");
         Put(other, "我的檔案.txt");
         var empty = Directory.CreateDirectory(Path.Combine(root, "empty")).FullName;
@@ -65,16 +65,26 @@ internal static class SetupTests
 
         // 解除安裝：只刪清單裡的，data\、可攜標記、使用者檔案與資料夾外的路徑都不能動
         var app = Path.Combine(root, "app");
-        foreach (var f in new[] { "音匣.exe", @"lib\a.dll", @"lib\old.dll", @"data\store.json", "portable.txt", @"我的音效\a.wav", @"lib\使用者.txt" }) Put(app, f);
+        foreach (var f in new[] { "聲淵.exe", @"lib\a.dll", @"lib\old.dll", @"data\store.json", "portable.txt", @"我的音效\a.wav", @"lib\使用者.txt" }) Put(app, f);
         var outside = Put(root, "outside.txt");
-        Manifest(app, "音匣.exe", "lib/a.dll", "lib/old.dll", "data/store.json", "portable.txt", "../outside.txt", outside);
+        Manifest(app, "聲淵.exe", "lib/a.dll", "lib/old.dll", "data/store.json", "portable.txt", "../outside.txt", outside);
 
         var del = InstallLayout.ProgramFiles(app).Select(f => Path.GetRelativePath(app, f)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         check("解除安裝：只列出程式檔案",
-            del.SequenceEqual(new[] { @"lib\a.dll", @"lib\old.dll", "manifest.json", "音匣.exe" }), string.Join(" | ", del));
+            del.SequenceEqual(new[] { @"lib\a.dll", @"lib\old.dll", "manifest.json", "聲淵.exe" }), string.Join(" | ", del));
 
-        var gone = InstallLayout.ObsoleteFiles(app, new[] { "音匣.exe", @"lib\a.dll" }).Select(f => Path.GetRelativePath(app, f)).ToArray();
+        var gone = InstallLayout.ObsoleteFiles(app, new[] { "聲淵.exe", @"lib\a.dll" }).Select(f => Path.GetRelativePath(app, f)).ToArray();
         check("升級：只移除上一版多出來的檔案", gone.SequenceEqual(new[] { @"lib\old.dll" }), string.Join(" | ", gone));
+
+        // 從改名前（音匣）的版本升級：舊執行檔要移除，新的留下
+        var renamed = Path.Combine(root, "renamed");
+        foreach (var f in new[] { "音匣.exe", InstallLayout.OldUninstallerName, "SoundVault.App.dll", @"data\store.json" }) Put(renamed, f);
+        Manifest(renamed, "音匣.exe", InstallLayout.OldUninstallerName, "SoundVault.App.dll");
+        var oldExe = InstallLayout.ObsoleteFiles(renamed, new[] { InstallLayout.AppExeName, InstallLayout.UninstallerName, "SoundVault.App.dll" })
+            .Select(f => Path.GetRelativePath(renamed, f)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        check("改名升級：只移除舊執行檔與舊解除安裝程式",
+            oldExe.SequenceEqual(new[] { InstallLayout.OldUninstallerName, "音匣.exe" }), string.Join(" | ", oldExe));
+        Is("改名前的可攜版可原地升級", Location.Ok, renamed, true);
 
         var files = InstallLayout.ProgramFiles(app);
         foreach (var f in files) File.Delete(f);

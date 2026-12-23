@@ -12,7 +12,7 @@ param(
     [ValidateSet('push', 'pull')]
     [string]$Direction,
 
-    [string]$DropboxIndexDir = "D:\Dropbox\SoundVault-Sync\index_full",
+    [string]$DropboxIndexDir = "D:\Dropbox\SounDrawde-Sync\index_full",
 
     [switch]$Force,
 
@@ -51,11 +51,11 @@ if ($Direction -eq 'push') {
     }
 } else {
     $busyPy = $pyProcs | Where-Object { $_.CommandLine -and ($_.CommandLine -match 'server\.py' -or $_.CommandLine -match 'index\.py') }
-    $busyApp = Get-Process -Name "音匣", "SoundVault.App" -ErrorAction SilentlyContinue
+    $busyApp = Get-Process -Name "聲淵", "音匣", "SoundVault.App" -ErrorAction SilentlyContinue
     if ($busyPy -or $busyApp) {
         Write-Host ""
-        Write-Host "[中止] 偵測到音匣或 AI 引擎（server.py / index.py）正在執行中。" -ForegroundColor Red
-        Write-Host "       為避免覆蓋使用中的索引，請先手動關閉音匣後再拉取。" -ForegroundColor Yellow
+        Write-Host "[中止] 偵測到聲淵或 AI 引擎（server.py / index.py）正在執行中。" -ForegroundColor Red
+        Write-Host "       為避免覆蓋使用中的索引，請先手動關閉聲淵後再拉取。" -ForegroundColor Yellow
         exit 1
     }
 }

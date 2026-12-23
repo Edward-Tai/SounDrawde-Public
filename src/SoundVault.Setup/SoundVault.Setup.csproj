@@ -9,8 +9,8 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>1.0</Version>
-    <Product>音匣 SoundVault 安装程序</Product>
-    <AssemblyName>音匣安装包</AssemblyName>
+    <Product>聲淵 安裝程式</Product>
+    <AssemblyName>聲淵安裝程式</AssemblyName>
     <RootNamespace>SoundVault.Setup</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>

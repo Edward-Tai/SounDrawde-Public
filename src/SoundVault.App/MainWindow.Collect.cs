@@ -73,7 +73,7 @@ public partial class MainWindow
             if (result.Failed > 0)
                 MessageBox.Show(this,
                     "有 " + result.Failed + " 个没复制成功：\n\n" + string.Join("\n", result.Errors.Take(6)),
-                    "音匣");
+                    Lang.T("声渊"));
         }
         catch (Exception ex)
         {

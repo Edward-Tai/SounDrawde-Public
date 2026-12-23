@@ -61,7 +61,7 @@ public partial class LogExportDialog : Window
         {
             Title = "导出日志",
             Filter = "Zip 压缩包|*.zip",
-            FileName = $"音匣日志-{DateTime.Now:yyyyMMdd-HHmm}.zip"
+            FileName = Lang.T("声渊日志-") + $"{DateTime.Now:yyyyMMdd-HHmm}.zip"
         };
         if (dlg.ShowDialog(this) != true) return;
 

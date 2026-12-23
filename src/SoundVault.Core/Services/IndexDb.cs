@@ -66,11 +66,11 @@ public sealed record SyncDbUserData(
 /// 用户数据（评分/收藏/库列表）仍在 store.json，两者通过绝对路径关联。
 /// 位置：%LocalAppData%\SoundVault\index.db
 /// </summary>
-/// <summary>索引库被另一个音匣实例占用（不能自愈，也不能重建）。</summary>
+/// <summary>索引库被另一个声渊实例占用（不能自愈，也不能重建）。</summary>
 public sealed class IndexDbLockedException : Exception
 {
     public IndexDbLockedException(string path)
-        : base("索引库正被另一个音匣实例使用：" + path) { }
+        : base("索引库正被另一个声渊实例使用：" + path) { }
 }
 
 public sealed class IndexDb : IDisposable
@@ -110,7 +110,7 @@ public sealed class IndexDb : IDisposable
         try { return OpenCore(path); }
         catch (Exception ex) { Log.Warn("索引库", "首次打开失败，准备自愈", ex); }
 
-        // ② 先判断"是不是被另一个音匣占着"：这种情况绝不能删 WAL / 改名，那是别人的库
+        // ② 先判断"是不是被另一个声渊占着"：这种情况绝不能删 WAL / 改名，那是别人的库
         if (IsFileLocked(path))
         {
             Log.Warn("索引库", "索引库被另一个进程占用，放弃自愈（避免破坏对方正在用的库）");
@@ -141,7 +141,7 @@ public sealed class IndexDb : IDisposable
         catch (Exception ex) { Log.Error("索引库", "重建也失败：" + ex.Message); throw; }
     }
 
-    /// <summary>库文件是否正被别的进程独占（多半是另一个音匣实例）。</summary>
+    /// <summary>库文件是否正被别的进程独占（多半是另一个声渊实例）。</summary>
     public static bool IsFileLocked(string path)
     {
         if (!File.Exists(path)) return false;

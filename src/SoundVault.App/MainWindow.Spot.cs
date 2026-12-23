@@ -376,7 +376,7 @@ public partial class MainWindow
         }
 
         string body =
-            $"即将把轻量的 SoundVault 监听脚本安装到以下 REAPER 目录：\n\n" +
+            $"即将把轻量的 SounDrawde 监听脚本安装到以下 REAPER 目录：\n\n" +
             $"• {Path.Combine(dir, "Scripts", "SoundVault", "sv_spot_listener.lua")}\n" +
             $"• 安全追加标记区块至 {Path.Combine(dir, "Scripts", "__startup.lua")}\n\n" +
             $"不会覆盖或删除你原有的任何 REAPER 脚本，随时可在右键菜单或设置页一键移除。是否继续？";
@@ -401,7 +401,7 @@ public partial class MainWindow
         if (!MessageDialog.Confirm(
                 this,
                 "移除 REAPER 桥接脚本",
-                $"确定移除 SoundVault 在 {dir} 的桥接脚本与 __startup.lua 启动区块吗？（不会影响你原本的其他脚本）",
+                $"确定移除 SounDrawde 在 {dir} 的桥接脚本与 __startup.lua 启动区块吗？（不会影响你原本的其他脚本）",
                 yesText: "移除",
                 noText: "取消"))
             return;

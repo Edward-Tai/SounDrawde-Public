@@ -48,7 +48,7 @@ internal static class Program
 
     private static int Help()
     {
-        Console.WriteLine("音匣增量更新工具");
+        Console.WriteLine("声渊增量更新工具");
         Console.WriteLine("  create   --from 旧目录 --to 新目录 --out patch.zip");
         Console.WriteLine("  apply    --dir 目标目录 --patch patch.zip [--dry]");
         Console.WriteLine("  manifest --dir 目录 --out manifest.json");

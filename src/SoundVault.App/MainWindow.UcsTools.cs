@@ -33,7 +33,7 @@ public partial class MainWindow
         {
             Title = "导出 UCS 清单",
             Filter = "CSV 清单 (*.csv)|*.csv",
-            FileName = $"音匣UCS清单_{DateTime.Now:yyyyMMdd_HHmm}.csv",
+            FileName = Lang.T("声渊UCS清单_") + $"{DateTime.Now:yyyyMMdd_HHmm}.csv",
             AddExtension = true
         };
         if (dlg.ShowDialog(this) != true) return;
@@ -345,7 +345,7 @@ public partial class MainWindow
                     new UTF8Encoding(true));
 
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
-            ShowToast("改完保存，重启音匣生效");
+            ShowToast("改完保存，重启声渊生效");
         }
         catch (Exception ex)
         {

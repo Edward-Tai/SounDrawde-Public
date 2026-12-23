@@ -196,9 +196,9 @@ public partial class ThemeDialog : Window
 
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "导出音匣主题",
-            Filter = "音匣主题 (*.theme.json)|*.theme.json|JSON (*.json)|*.json",
-            FileName = "音匣主题-" + AccentTheme.ToHex(_color).TrimStart('#') + ".theme.json"
+            Title = Lang.T("导出声渊主题"),
+            Filter = Lang.T("声渊主题") + " (*.theme.json)|*.theme.json|JSON (*.json)|*.json",
+            FileName = Lang.T("声渊主题-") + AccentTheme.ToHex(_color).TrimStart('#') + ".theme.json"
         };
         if (dlg.ShowDialog(this) != true) return;
 
@@ -206,11 +206,11 @@ public partial class ThemeDialog : Window
         {
             var json = "{\n  \"accent\": \"" + AccentTheme.ToHex(_color) + "\"\n}\n";
             System.IO.File.WriteAllText(dlg.FileName, json, System.Text.Encoding.UTF8);
-            MessageDialog.Show(this, "音匣", "已导出：" + dlg.FileName);
+            MessageDialog.Show(this, "声渊", "已导出：" + dlg.FileName);
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(this, "音匣", "导出失败：" + ex.Message);
+            MessageDialog.Show(this, "声渊", "导出失败：" + ex.Message);
         }
     }
 
@@ -220,8 +220,8 @@ public partial class ThemeDialog : Window
 
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "导入音匣主题",
-            Filter = "音匣主题 (*.theme.json;*.json)|*.theme.json;*.json|所有文件 (*.*)|*.*"
+            Title = Lang.T("导入声渊主题"),
+            Filter = Lang.T("声渊主题") + " (*.theme.json;*.json)|*.theme.json;*.json|所有文件 (*.*)|*.*"
         };
         if (dlg.ShowDialog(this) != true) return;
 
@@ -232,7 +232,7 @@ public partial class ThemeDialog : Window
             var parsed = m.Success ? AccentTheme.Parse(m.Groups[1].Value) : null;
             if (parsed is null)
             {
-                MessageDialog.Show(this, "音匣", "这个文件里没有找到 accent 颜色。");
+                MessageDialog.Show(this, "声渊", "这个文件里没有找到 accent 颜色。");
                 return;
             }
 
@@ -241,7 +241,7 @@ public partial class ThemeDialog : Window
         }
         catch (Exception ex)
         {
-            MessageDialog.Show(this, "音匣", "导入失败：" + ex.Message);
+            MessageDialog.Show(this, "声渊", "导入失败：" + ex.Message);
         }
     }
     private void Root_MouseDown(object sender, MouseButtonEventArgs e)

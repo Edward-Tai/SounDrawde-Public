@@ -241,7 +241,7 @@ public partial class TranslateDialog : Window
 
         if (!WriteDescription && !RenameFiles)
         {
-            MessageBox.Show(this, "两个都没勾，那不用应用了。", "音匣");
+            MessageBox.Show(this, "两个都没勾，那不用应用了。", Lang.T("声渊"));
             return;
         }
 

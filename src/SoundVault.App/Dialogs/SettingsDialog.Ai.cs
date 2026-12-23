@@ -115,7 +115,7 @@ public partial class SettingsDialog
                 {
                     text = Lang.T(st.Resumable
                         ? "AI 索引还没建立完成，可以从上次停下的地方继续。"
-                        : "尚未建立 AI 索引。会分析音匣里的所有音效库，可以随时停止、下次继续。");
+                        : "尚未建立 AI 索引。会分析声渊里的所有音效库，可以随时停止、下次继续。");
                     AiUpdateIndexBtn.Content = Lang.T(st.Resumable ? "继续建立索引" : "建立 AI 索引");
                 }
                 AiEngineStatusText.Text = text + OfflineNote(st) + InstallNote();

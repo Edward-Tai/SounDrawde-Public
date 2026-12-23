@@ -17,7 +17,7 @@ public sealed class Tray : IDisposable
         _owner = owner;
 
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add(Lang.T("打开音匣"), null, (_, _) => open());
+        menu.Items.Add(Lang.T("打开声渊"), null, (_, _) => open());
         menu.Items.Add(Lang.T("快捷搜索"), null, (_, _) => quickSearch());
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Lang.T("退出"), null, (_, _) => quit());
@@ -25,7 +25,7 @@ public sealed class Tray : IDisposable
         _icon = new WinForms.NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = "音匣 SoundVault",
+            Text = Lang.T("声渊"),
             Visible = true,
             ContextMenuStrip = menu
         };

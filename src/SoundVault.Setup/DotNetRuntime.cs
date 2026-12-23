@@ -7,7 +7,7 @@ namespace SoundVault.Setup;
 ///
 /// 不依赖 PATH、不调外部命令：直接看安装目录
 /// `%ProgramFiles%\dotnet\shared\Microsoft.WindowsDesktop.App\&lt;版本&gt;`，
-/// 主版本 ≥ 10 就算满足。音匣是 x64 程序，只认 x64 的运行时（32 位的装了也用不上）。
+/// 主版本 ≥ 10 就算满足。声渊是 x64 程序，只认 x64 的运行时（32 位的装了也用不上）。
 /// </summary>
 internal static class DotNetRuntime
 {

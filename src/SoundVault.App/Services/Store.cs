@@ -300,7 +300,7 @@ public sealed class Store
     public string LlmModel { get; set; } = "";
     public double LlmTemperature { get; set; } = 0.2;
 
-    /// <summary>AI 檢索設定：隨音匣自啟 / 預設找相似配方 / 預設排除人聲 / 埠號 / 引擎路徑。</summary>
+    /// <summary>AI 檢索設定：隨聲淵自啟 / 預設找相似配方 / 預設排除人聲 / 埠號 / 引擎路徑。</summary>
     public bool AiAutoStart { get; set; } = true;
     public string AiSimilarMode { get; set; } = "balanced";
     public bool AiExcludeVo { get; set; } = true;

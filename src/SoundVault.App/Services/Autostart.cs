@@ -44,6 +44,6 @@ public static class Autostart
     {
         var p = Environment.ProcessPath;
         if (!string.IsNullOrEmpty(p) && File.Exists(p)) return p;
-        return Path.Combine(AppContext.BaseDirectory, "音匣.exe");
+        return Path.Combine(AppContext.BaseDirectory, "聲淵.exe");
     }
 }

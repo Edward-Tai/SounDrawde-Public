@@ -9,7 +9,7 @@ using System.Text.Json.Serialization;
 namespace SoundVault.App.Services;
 
 /// <summary>
-/// 音匣交給 AI 引擎的設定（&lt;資料資料夾&gt;\ai\config.json）：音效庫清單與索引位置。
+/// 聲淵交給 AI 引擎的設定（&lt;資料資料夾&gt;\ai\config.json）：音效庫清單與索引位置。
 /// 引擎資料夾自帶 config.json 時（開發機）不使用這份，維持原本的單一音效庫與既有索引。
 /// </summary>
 public static class AiEngineConfig

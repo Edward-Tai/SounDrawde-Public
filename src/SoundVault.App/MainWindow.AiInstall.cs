@@ -18,7 +18,7 @@ public partial class MainWindow
 
     internal AiInstaller? AiInstaller => _aiInstaller;
 
-    /// <summary>音匣附有引擎，但執行環境或模型還沒裝好（含缺檔、版本更新與正在安裝）。</summary>
+    /// <summary>聲淵附有引擎，但執行環境或模型還沒裝好（含缺檔、版本更新與正在安裝）。</summary>
     internal bool AiNeedsInstall => _aiInstaller is { } i
         && (i.IsRunning || _aiClient is { HasEngine: false }
             || (_aiClient is { UsesInstalledRuntime: true } && !i.IsInstalled));
@@ -32,7 +32,7 @@ public partial class MainWindow
         bool gpu = AiInstaller.HasNvidia(), needVc = !AiInstaller.HasVcRuntime();
         var (download, disk) = installer.Remaining(gpu, needVc);
 
-        string body = Lang.T($"需要下载约 {AiInstaller.Gb(download)}，过程中需要约 {AiInstaller.Gb(disk)} 可用空间。\n下载时可以照常使用音匣，也可以随时停止、下次继续。")
+        string body = Lang.T($"需要下载约 {AiInstaller.Gb(download)}，过程中需要约 {AiInstaller.Gb(disk)} 可用空间。\n下载时可以照常使用声渊，也可以随时停止、下次继续。")
             + "\n\n" + Lang.T(gpu
                 ? "已侦测到 NVIDIA 显卡，会安装显卡加速版。"
                 : "没有侦测到 NVIDIA 显卡，会安装处理器版；可以使用，但建立索引会慢很多。")
@@ -63,7 +63,7 @@ public partial class MainWindow
         }
         finally { tick.Stop(); }
 
-        if (_aiClient is null) return;      // 安裝途中關閉了音匣
+        if (_aiClient is null) return;      // 安裝途中關閉了聲淵
         _aiClient.RefreshEngine();
         RefreshSemanticPill();
         if (ok)

@@ -204,7 +204,7 @@ public partial class MainWindow
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
             Title = "导出预设",
-            Filter = "音匣预设|*.svpreset.json|JSON|*.json",
+            Filter = Services.Lang.T("声渊预设") + "|*.svpreset.json|JSON|*.json",
             FileName = (_fxExport.Name.Length > 0 ? _fxExport.Name : "我的预设") + ".svpreset.json"
         };
 

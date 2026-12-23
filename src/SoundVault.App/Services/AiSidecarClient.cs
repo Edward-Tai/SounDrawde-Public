@@ -53,7 +53,7 @@ public sealed class AiStatus
     [JsonPropertyName("vram_mb")] public int? VramMb { get; set; }
     [JsonPropertyName("update_status")] public AiUpdateStatus? UpdateStatus { get; set; }
 
-    // 以下只有音匣管理的 AI（多音效庫）才會回報
+    // 以下只有聲淵管理的 AI（多音效庫）才會回報
     [JsonPropertyName("managed")] public bool Managed { get; set; }
     [JsonPropertyName("has_gpu")] public bool HasGpu { get; set; } = true;
     [JsonPropertyName("resumable")] public bool Resumable { get; set; }
@@ -159,9 +159,9 @@ public static class AiTagFormatter
 }
 
 /// <summary>
-/// 音匣本機 Python AI Sidecar 客戶端：
+/// 聲淵本機 Python AI Sidecar 客戶端：
 ///   - 無視窗靜默啟動 ai-engine/server.py，提供 CLAP2-Large + GLAP + Dasheng 檢索服務；
-///   - 關閉音匣或釋放顯存時自動透過 /api/shutdown 與子行程樹清理，不留殘餘背景行程。
+///   - 關閉聲淵或釋放顯存時自動透過 /api/shutdown 與子行程樹清理，不留殘餘背景行程。
 /// </summary>
 public sealed class AiSidecarClient : IDisposable
 {
@@ -172,10 +172,10 @@ public sealed class AiSidecarClient : IDisposable
     private bool _disposed;
 
     private readonly string? _configPath;
-    private readonly AiRuntime? _runtime;      // 音匣替使用者安裝的 Python 與模型（和 AI 設定檔同一個資料夾）
+    private readonly AiRuntime? _runtime;      // 聲淵替使用者安裝的 Python 與模型（和 AI 設定檔同一個資料夾）
 
     public int Port { get; private set; }
-    /// <summary>AI 的音效庫與索引位置由音匣提供；引擎資料夾自帶 config.json（開發機）時為 false，一切照該檔執行。</summary>
+    /// <summary>AI 的音效庫與索引位置由聲淵提供；引擎資料夾自帶 config.json（開發機）時為 false，一切照該檔執行。</summary>
     public bool IsManaged => EngineDir is not null && _configPath is not null && AiEngineConfig.IsManaged(EngineDir);
     public string? ConfigPath => _configPath;
     public string? EngineDir { get; private set; }
@@ -216,7 +216,7 @@ public sealed class AiSidecarClient : IDisposable
 
     private static string VenvPython(string engineDir) => Path.Combine(engineDir, ".venv", "Scripts", "python.exe");
 
-    /// <summary>引擎資料夾自帶 .venv（開發機）就用它，否則用音匣安裝的執行環境。</summary>
+    /// <summary>引擎資料夾自帶 .venv（開發機）就用它，否則用聲淵安裝的執行環境。</summary>
     public bool UsesInstalledRuntime => EngineDir is not null && !File.Exists(VenvPython(EngineDir));
 
     public static string? DiscoverEngineDir(string? configured, AiRuntime? runtime = null)
@@ -256,7 +256,7 @@ public sealed class AiSidecarClient : IDisposable
             if (!resp.IsSuccessStatusCode) return null;
             var json = await resp.Content.ReadAsStringAsync(reqCts.Token).ConfigureAwait(false);
             var st = JsonSerializer.Deserialize<AiStatus>(json);
-            // 同一台電腦的另一份音匣可能正用著同一個埠口，別把它的引擎當成自己的
+            // 同一台電腦的另一份聲淵可能正用著同一個埠口，別把它的引擎當成自己的
             return st is not null && st.Managed == IsManaged ? st : null;
         }
         catch
@@ -504,7 +504,7 @@ public sealed class AiSidecarClient : IDisposable
     }
 
     /// <param name="force">同意移除大量已消失音檔的索引。</param>
-    /// <param name="purgeRemoved">一併清除已移出音匣的音效庫索引。</param>
+    /// <param name="purgeRemoved">一併清除已移出聲淵的音效庫索引。</param>
     public async Task<(bool Started, string Message)> StartUpdateAsync(bool force = false, bool purgeRemoved = false, CancellationToken ct = default)
     {
         using var content = new StringContent(JsonSerializer.Serialize(new { force, purge_removed = purgeRemoved }), Encoding.UTF8, "application/json");

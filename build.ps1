@@ -44,7 +44,7 @@ Write-Host "==> 清理输出" -ForegroundColor Cyan
 if (Test-Path $build) { Remove-Item $build -Recurse -Force }
 if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
 if (Test-Path $dist) {
-    Get-ChildItem $dist -File | Where-Object { $_.Name -like "patch-*.zip" -or $_.Name -like "SoundVault-*-Setup.exe" } | Remove-Item -Force
+    Get-ChildItem $dist -File | Where-Object { $_.Name -like "patch-*.zip" -or $_.Name -like "SoundVault-*-Setup.exe" -or $_.Name -like "SounDrawde-*-Setup.exe" } | Remove-Item -Force
 }
 New-Item -ItemType Directory -Path $build -Force | Out-Null
 
@@ -62,7 +62,7 @@ Write-Host "==> 构建主程序 (v$Version)" -ForegroundColor Cyan
 dotnet publish (Join-Path $root "src\SoundVault.App") @common -o $appDir | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "main app build failed" }
 
-Move-Item (Join-Path $appDir "SoundVault.App.exe") (Join-Path $appDir "音匣.exe") -Force
+Move-Item (Join-Path $appDir "SoundVault.App.exe") (Join-Path $appDir "聲淵.exe") -Force
 
 # ── ①b 整理发布目录（1.0.4.5）：依赖进 lib\、原生进 runtime\、符号进 symbols\、文档进 docs\ ──
 Write-Host "==> 整理发布目录" -ForegroundColor Cyan
@@ -81,7 +81,7 @@ foreach ($pat in @('NAudio*.dll', 'NVorbis*.dll', 'Microsoft.Data.Sqlite.dll', '
     Get-ChildItem $appDir -File -Filter $pat | Move-Item -Destination $libDir -Force
 }
 
-# ── AI 引擎程式（不含 config.json、.venv、索引與開發用工具；Python 與模型由使用者在音匣裡下載）──
+# ── AI 引擎程式（不含 config.json、.venv、索引與開發用工具；Python 與模型由使用者在聲淵裡下載）──
 $aiSrc = Join-Path $root "ai-engine"
 $aiDst = Join-Path $appDir "ai-engine"
 New-Item -ItemType Directory -Force -Path $aiDst | Out-Null
@@ -100,9 +100,9 @@ foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md'
 }
 
 @"
-音匣 SoundVault —— 目录结构说明
+聲淵 —— 目录结构说明
 
-  音匣.exe            启动入口
+  聲淵.exe            启动入口
   SoundVault.App.dll  主程序（含界面资源）
   lib\                程序依赖（音频、数据库、拼音）
   runtimes\win-x64\   原生库（SQLite e_sqlite3.dll）
@@ -110,7 +110,7 @@ foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md'
   symbols\            调试符号（.pdb，可删，不影响运行）
   docs\               说明书（若有随附时存在）
 
-標準版：從 Windows「應用程式」或「卸载 音匣.exe」解除安裝；設定與索引在 %LOCALAPPDATA%\SoundVault，會保留。
+標準版：從 Windows「應用程式」或「解除安裝.exe」解除安裝；設定與索引在 %LOCALAPPDATA%\SoundVault，會保留。
 可攜版：資料夾裡有 portable.txt，設定、索引、快取和日誌都在 data\；不用時直接刪除整個資料夾。
 "@ | Set-Content -Path (Join-Path $appDir 'README.txt') -Encoding UTF8
 
@@ -153,10 +153,10 @@ dotnet publish (Join-Path $root "src\SoundVault.Uninstall") `
 
 if ($LASTEXITCODE -ne 0) { throw "uninstaller build failed" }
 
-$unExe = Join-Path $uninstallerOut "卸载 音匣.exe"
+$unExe = Join-Path $uninstallerOut "解除安裝.exe"
 if (-not (Test-Path $unExe)) { throw "卸载器没有生成：$unExe" }
 
-Copy-Item $unExe (Join-Path $appDir "卸载 音匣.exe") -Force
+Copy-Item $unExe (Join-Path $appDir "解除安裝.exe") -Force
 Write-Host ("    卸载器 {0} KB" -f [math]::Round((Get-Item $unExe).Length / 1KB, 0)) -ForegroundColor DarkGray
 
 # ── ①d 增量更新（1.0.4.5）：清单 + 与上一版目录的补丁 ──
@@ -205,11 +205,11 @@ if (-not $SkipInstaller) {
         -o $setupDir | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
 
-    $setupExe = Join-Path $setupDir "音匣安装包.exe"
+    $setupExe = Join-Path $setupDir "聲淵安裝程式.exe"
     if (!(Test-Path $setupExe)) { throw "安装包没生成：$setupExe" }
 
     # Release 附件用纯英文名（中文名在 GitHub 上会被转义）
-    Copy-Item $setupExe (Join-Path $dist "SoundVault-$Version-Setup.exe") -Force
+    Copy-Item $setupExe (Join-Path $dist "SounDrawde-$Version-Setup.exe") -Force
 }
 
 Write-Host ""

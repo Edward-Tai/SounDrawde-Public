@@ -37,7 +37,7 @@ public static class UpdateChecker
     /// 内置更新源。打包发布时把这里换成你自己的地址（GitHub releases/latest 或自家 update.json 都行）。
     /// 环境变量 SV_UPDATE_FEED 可以覆盖它（内测用）。
     /// </summary>
-    public const string DefaultFeedUrl = "https://api.github.com/repos/Edward-Tai/SoundVault/releases/latest";
+    public const string DefaultFeedUrl = "https://api.github.com/repos/Edward-Tai/SounDrawde-Public/releases/latest";
 
     private static readonly HttpClient Http = BuildHttp();
 
@@ -45,7 +45,7 @@ public static class UpdateChecker
     private static HttpClient BuildHttp()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("SoundVault-Updater/1.0");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SounDrawde-Updater/1.0");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return http;
     }

@@ -58,7 +58,7 @@ public partial class App : Application
             Has("--patch") ? "增量更新" : "安装";
         SetupLog.Start(mode, deferred: mode == "安装" || Has("--portable"));
 
-        // ① 提权重开安装：音匣安装包.exe --elevated <目录> → 带界面安装（有进度条、有完成提示）
+        // ① 提权重开安装：聲淵安裝程式.exe --elevated <目录> → 带界面安装（有进度条、有完成提示）
         int elev = Array.FindIndex(e.Args, a => a.Equals("--elevated", StringComparison.OrdinalIgnoreCase));
         if (elev >= 0 && elev + 1 < e.Args.Length)
         {
@@ -72,7 +72,7 @@ public partial class App : Application
         }
 
         // ② 静默安装：--silent <目录> [--portable] [--no-startmenu] [--no-desktop]（验收 / 批量部署用）
-        //    不会自动下载 .NET，也不会关闭正在运行的音匣：条件不满足就失败，退出代码 1
+        //    不会自动下载 .NET，也不会关闭正在运行的声渊：条件不满足就失败，退出代码 1
         int silent = Array.FindIndex(e.Args, a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase));
         if (silent >= 0 && silent + 1 < e.Args.Length)
         {
@@ -87,7 +87,7 @@ public partial class App : Application
 
                 var place = InstallLayout.Check(target, portable, SetupWindow.RegisteredDir());
                 if (place is InstallLayout.Location.IsStandard or InstallLayout.Location.IsPortable)
-                    throw new InvalidOperationException("這個資料夾已有另一種版本的音匣：" + target);
+                    throw new InvalidOperationException("這個資料夾已有另一種版本的聲淵：" + target);
 
                 Installer.Install(target, portable,
                     createStartMenu: !Has("--no-startmenu"), createDesktop: !Has("--no-desktop"), progress: (_, _) => { });
@@ -119,14 +119,14 @@ public partial class App : Application
                 var summary = Patcher.Apply(patchArg, dir!, m => SetupLog.Info("增量更新", m));
 
                 if (!Has("--yes"))
-                    MessageBox.Show(summary + "\n\n可以直接启动音匣。", "音匣 · 增量更新",
+                    MessageBox.Show(summary + "\n\n可以直接启动声渊。", "声渊 · 增量更新",
                                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 SetupLog.Info("增量更新", "失败：" + ex);
                 if (!Has("--yes"))
-                    MessageBox.Show("补丁没能应用：" + ex.Message, "音匣 · 增量更新",
+                    MessageBox.Show("补丁没能应用：" + ex.Message, "声渊 · 增量更新",
                                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
 

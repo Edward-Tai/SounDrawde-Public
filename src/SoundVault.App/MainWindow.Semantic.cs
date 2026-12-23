@@ -574,7 +574,7 @@ public partial class MainWindow
             return;
 
         bool purge = st.RemovedLibraries.Count > 0 && MessageDialog.Confirm(this, Lang.T("更新 AI 索引"),
-            Lang.T("这些音效库已经从音匣移除，要一并清除它们的 AI 索引吗？\n清除后若再加回来，需要重新计算。")
+            Lang.T("这些音效库已经从声渊移除，要一并清除它们的 AI 索引吗？\n清除后若再加回来，需要重新计算。")
                 + "\n\n" + string.Join("\n", st.RemovedLibraries),
             Lang.T("清除索引"), Lang.T("保留索引"));
         await StartAiUpdateAsync(force: false, purge);

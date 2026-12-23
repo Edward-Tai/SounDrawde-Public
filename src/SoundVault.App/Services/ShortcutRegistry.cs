@@ -70,7 +70,7 @@ public sealed record ShortcutConflict(
 
 /// <summary>
 /// 快捷鍵註冊表、序列化、衝突偵測與 O(1) 反查快取（純邏輯，可納入單元測試）。
-/// 預設值與音匣既定按鍵完全一致（含方向鍵與 WASD / Ctrl+←→ 與 Q/E 雙鍵位共用）。
+/// 預設值與聲淵既定按鍵完全一致（含方向鍵與 WASD / Ctrl+←→ 與 Q/E 雙鍵位共用）。
 /// </summary>
 public static class ShortcutRegistry
 {

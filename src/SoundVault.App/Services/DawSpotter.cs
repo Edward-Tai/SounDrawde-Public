@@ -311,8 +311,8 @@ public static class DawSpotter
     {
         string escapedDir = ipcDir.Replace('\\', '/').TrimEnd('/').Replace("\"", "\\\"");
         var sb = new StringBuilder();
-        sb.AppendLine("-- @description SoundVault (音匣) 一鍵直投游標軌背景監聽腳本");
-        sb.AppendLine("-- 由 SoundVault 自動產生；無請求時每 80ms 輕量檢查一次，幾乎不占 CPU。");
+        sb.AppendLine("-- @description SounDrawde (聲淵) 一鍵直投游標軌背景監聽腳本");
+        sb.AppendLine("-- 由 SounDrawde 自動產生；無請求時每 80ms 輕量檢查一次，幾乎不占 CPU。");
         sb.AppendLine();
         sb.AppendLine($"local IPC_DIR = \"{escapedDir}\"");
         sb.AppendLine($"local REQ_PATH = IPC_DIR .. \"/{RequestFileName}\"");
@@ -385,7 +385,7 @@ public static class DawSpotter
         sb.AppendLine("    local ret = reaper.InsertMedia(paths[i], mode)");
         sb.AppendLine("    if ret and ret > 0 then inserted = inserted + 1 end");
         sb.AppendLine("  end");
-        sb.AppendLine("  reaper.Undo_EndBlock(\"SoundVault Spot\", -1)");
+        sb.AppendLine("  reaper.Undo_EndBlock(\"SounDrawde Spot\", -1)");
         sb.AppendLine("  reaper.UpdateArrange()");
         sb.AppendLine("  write_file_atomic(ACK_PATH, seq .. \"|\" .. tostring(inserted) .. \"|ok\")");
         sb.AppendLine("end");
@@ -422,7 +422,7 @@ public static class DawSpotter
         sb.AppendLine("    if sv_f then");
         sb.AppendLine("      sv_f:close()");
         sb.AppendLine("      local ok, err = pcall(dofile, sv_script)");
-        sb.AppendLine("      if not ok then reaper.ShowConsoleMsg(\"[SoundVault] Spot bridge load error: \" .. tostring(err) .. \"\\n\") end");
+        sb.AppendLine("      if not ok then reaper.ShowConsoleMsg(\"[SounDrawde] Spot bridge load error: \" .. tostring(err) .. \"\\n\") end");
         sb.AppendLine("    end");
         sb.AppendLine("  end)");
         sb.AppendLine("end");
@@ -521,7 +521,7 @@ public static class DawSpotter
             }
 
             Log.Info("DAW", $"已移除 REAPER 桥接脚本：{listenerPath}");
-            return (true, "已移除 SoundVault 的 REAPER 桥接脚本与 __startup.lua 启动区块（未影响你原本的其他脚本）。");
+            return (true, "已移除 SounDrawde 的 REAPER 桥接脚本与 __startup.lua 启动区块（未影响你原本的其他脚本）。");
         }
         catch (Exception ex)
         {
@@ -891,7 +891,7 @@ public static class DawSpotter
         if (!TryParseHotkey(hotkeyStr, out var hk))
         {
             return new SpotResult(false, DawKind.Cubase,
-                "尚未检测到 Cubase「Import Audio File」快捷键，请在 Cubase 的 Edit → Key Commands → File → Import Audio File 绑定一组快捷键（如 Ctrl+Shift+I），再到音匣设置页填写或点击「自动检测」。",
+                "尚未检测到 Cubase「Import Audio File」快捷键，请在 Cubase 的 Edit → Key Commands → File → Import Audio File 绑定一组快捷键（如 Ctrl+Shift+I），再到声渊设置页填写或点击「自动检测」。",
                 NeedsCubaseHotkeySetup: true);
         }
 
@@ -914,7 +914,7 @@ public static class DawSpotter
             if (!TryParseHotkey(addHkStr, out var addHk))
             {
                 return new SpotResult(false, DawKind.Cubase,
-                    "Cubase「每档新建音轨」模式需要先在 Cubase 的 Edit → Key Commands → AddTrack → Audio 绑定快捷键（如 Ctrl+Shift+T），再到音匣设置页填写或点「自动检测」（也可在右键菜单切回「当前选中轨」）。",
+                    "Cubase「每档新建音轨」模式需要先在 Cubase 的 Edit → Key Commands → AddTrack → Audio 绑定快捷键（如 Ctrl+Shift+T），再到声渊设置页填写或点「自动检测」（也可在右键菜单切回「当前选中轨」）。",
                     NeedsCubaseHotkeySetup: true);
             }
 

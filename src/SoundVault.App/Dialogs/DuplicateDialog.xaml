@@ -1,7 +1,7 @@
 <Window x:Class="SoundVault.App.Dialogs.DuplicateDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="音匣 · 重复音档排查" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Title="声渊 · 重复音档排查" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Width="900" Height="640" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" ResizeMode="NoResize"
         FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}"

@@ -39,7 +39,7 @@ public partial class App : Application
             _instanceMutex = new Mutex(true, mutexName, out bool createdNew);
             if (!createdNew)
             {
-                // 右键「添加到音匣」：把路径转交给已经开着的窗口，再自己退出
+                // 右键「添加到声渊」：把路径转交给已经开着的窗口，再自己退出
                 var pending2 = ArgAfter(e.Args, "--add");
                 if (pending2 is not null) SoundVault.App.Services.FileAssociation.SendToRunningInstance(pending2);
 
@@ -51,10 +51,10 @@ public partial class App : Application
                 }
 
                 var answer = MessageBox.Show(
-                    "音匣已经在运行，但它的窗口没有响应（很可能卡住了）。\n\n" +
+                    "声渊已经在运行，但它的窗口没有响应（很可能卡住了）。\n\n" +
                     "卡住的那个实例会占着索引库，导致新开的这个看不到音效。\n" +
                     "要结束它并重新启动吗？",
-                    "音匣", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    Lang.T("声渊"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
 
                 if (answer != MessageBoxResult.Yes) { Shutdown(); return; }
 
@@ -291,7 +291,7 @@ public partial class App : Application
     private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam,
         int flags, int timeout, out IntPtr result);
 
-    /// <summary>把已经开着的那个音匣窗口抬到前台（最小化了就还原）。</summary>
+    /// <summary>把已经开着的那个声渊窗口抬到前台（最小化了就还原）。</summary>
     /// <summary>激活已在运行的实例；返回 false 表示它存在但没响应（卡死）。</summary>
     private static bool ActivateRunningInstance()
     {
@@ -299,7 +299,7 @@ public partial class App : Application
         {
             try
             {
-                if (proc.ProcessName is not ("音匣" or "SoundVault.App")) continue;
+                if (proc.ProcessName is not ("聲淵" or "音匣" or "SoundVault.App")) continue;
 
                 var handle = proc.MainWindowHandle;
                 if (handle == IntPtr.Zero) return false;      // 有进程但没窗口 → 也当卡死
@@ -318,14 +318,14 @@ public partial class App : Application
         return true;   // 没找到进程（可能刚退出），当正常
     }
 
-    /// <summary>结束所有音匣进程（用户确认后调用）。</summary>
+    /// <summary>结束所有声渊进程（用户确认后调用）。</summary>
     private static void KillRunningInstances()
     {
         foreach (var proc in Process.GetProcesses())
         {
             try
             {
-                if (proc.ProcessName is not ("音匣" or "SoundVault.App")) continue;
+                if (proc.ProcessName is not ("聲淵" or "音匣" or "SoundVault.App")) continue;
                 proc.Kill(entireProcessTree: true);
             }
             catch { }

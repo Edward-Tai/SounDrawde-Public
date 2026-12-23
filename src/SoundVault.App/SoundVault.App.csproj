@@ -10,8 +10,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Version>1.0</Version>
-    <Product>音匣 SoundVault</Product>
-    <AssemblyTitle>音匣 SoundVault</AssemblyTitle>
+    <Product>聲淵</Product>
+    <AssemblyTitle>聲淵</AssemblyTitle>
       <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
 

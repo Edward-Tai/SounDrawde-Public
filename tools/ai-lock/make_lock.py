@@ -1,4 +1,4 @@
-"""產生 ai-engine/packages.lock.json：音匣替使用者安裝 AI 時的下載清單（網址、大小、SHA-256 全部固定）。
+"""產生 ai-engine/packages.lock.json：聲淵替使用者安裝 AI 時的下載清單（網址、大小、SHA-256 全部固定）。
 
 只查詢清單，不下載套件本體。requirements.txt 或下面的模型有變動時重跑，並把 LOCK_VERSION 加一：
     ai-engine\\.venv\\Scripts\\python.exe tools\\ai-lock\\make_lock.py

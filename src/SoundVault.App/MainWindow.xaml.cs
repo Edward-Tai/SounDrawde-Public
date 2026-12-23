@@ -339,14 +339,14 @@ public partial class MainWindow : Window
         }
         catch (IndexDbLockedException ex)
         {
-            // 另一个音匣实例正占着索引库：绝不自愈、不删 WAL、不重建，只提示
+            // 另一个声渊实例正占着索引库：绝不自愈、不删 WAL、不重建，只提示
             CrashLog("索引库被另一个实例占用：" + ex.Message);
-            Services.Log.Warn("索引", "索引库被另一个音匣占用，本次以【仅现场扫描】模式运行（不写库）");
+            Services.Log.Warn("索引", "索引库被另一个声渊占用，本次以【仅现场扫描】模式运行（不写库）");
             _db = null;
             _indexer = null;
 
             _ = Dispatcher.BeginInvoke(new Action(() =>
-                ShowToast("索引库正被另一个音匣占用：把卡住的音匣彻底关掉，再重开这一个")),
+                ShowToast("索引库正被另一个声渊占用：把卡住的声渊彻底关掉，再重开这一个")),
                 System.Windows.Threading.DispatcherPriority.Background);
         }
         catch (Exception ex)
@@ -444,7 +444,7 @@ public partial class MainWindow : Window
         RunPackTestIfRequested();
         RunLufsTestIfRequested();
 
-        // 右键「添加到音匣」带来的文件（#49）
+        // 右键「添加到声渊」带来的文件（#49）
         if (!string.IsNullOrEmpty(PendingAdd))
         {
             var pending = PendingAdd;
@@ -470,7 +470,7 @@ public partial class MainWindow : Window
         {
             await Task.Delay(700);
             MessageDialog.Show(this, "导出完成",
-                "已导出 13 个文件到：\nC:\\Users\\user\\Desktop\\武侠短片\\音频\\SFX\n\n清单：音匣导出清单_20261031_0334.csv",
+                "已导出 13 个文件到：\nC:\\Users\\user\\Desktop\\武侠短片\\音频\\SFX\n\n清单：声渊导出清单_20261031_0334.csv",
                 "打开目录", () => { });
         }
 #endif
@@ -2731,7 +2731,7 @@ public partial class MainWindow : Window
 
 
     // ── 键盘 ────────────────────────────────────────────────
-    // ── 右键「添加到音匣」（#49）──────────────────────────
+    // ── 右键「添加到声渊」（#49）──────────────────────────
     /// <summary>启动参数 --add 带来的路径（App 在创建主窗口前塞进来）。</summary>
     public static string? PendingAdd { get; set; }
 
@@ -2991,7 +2991,7 @@ public partial class MainWindow : Window
         int skipped = 0;
         foreach (var p in paths)
         {
-            // v1.0.4：拖出切片失手丢回自己窗口时，别把音匣自己的缓存/数据目录当成新库
+            // v1.0.4：拖出切片失手丢回自己窗口时，别把声渊自己的缓存/数据目录当成新库
             if (IsOwnDataPath(p)) { skipped++; continue; }
 
             if (Directory.Exists(p)) await AddLibraryAsync(p);
@@ -3004,12 +3004,12 @@ public partial class MainWindow : Window
         }
 
         if (skipped > 0)
-            ShowToast(skipped == paths.Length ? "这是音匣自己的缓存目录，不能加成库" : "已跳过音匣自己的缓存目录");
+            ShowToast(skipped == paths.Length ? "这是声渊自己的缓存目录，不能加成库" : "已跳过声渊自己的缓存目录");
 
         e.Handled = true;
     }
 
-    /// <summary>路径是不是落在音匣自己的数据目录（配置 / 索引 / 切片缓存）里。</summary>
+    /// <summary>路径是不是落在声渊自己的数据目录（配置 / 索引 / 切片缓存）里。</summary>
     private static bool IsOwnDataPath(string path)
     {
         try
@@ -4060,7 +4060,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         Services.UiRes.Set(PinBtn, System.Windows.Controls.Control.ForegroundProperty, Topmost ? "Accent" : "TextSecondary");
         PinBtn.ToolTip = Topmost
             ? "窗口置顶：开（点一下取消）"
-            : "窗口置顶：关（点一下让音匣盖在别的软件上面）";
+            : "窗口置顶：关（点一下让声渊盖在别的软件上面）";
     }
     // 设置图标不跟置顶状态走（以前错用了 Topmost，导致置顶时亮的是齿轮而不是图钉）
     private void SyncSettingsButton() =>

@@ -14,7 +14,7 @@ namespace SoundVault.Setup;
 /// 补丁由 `SoundVault.Patch create` 生成：只含**变了的文件** + 删除清单 + SHA-256。
 /// 装完之后会**重算 manifest.json**，这样下一版还能继续用增量。
 ///
-/// 用法：`音匣安装包.exe --patch D:\patch-1.0.4.6.zip [--dir 安装目录] [--yes]`
+/// 用法：`聲淵安裝程式.exe --patch D:\patch-1.0.4.6.zip [--dir 安装目录] [--yes]`
 /// 不写 --dir 时从注册表 UninstallString 里读安装目录。
 /// </summary>
 internal static class Patcher
@@ -30,10 +30,10 @@ internal static class Patcher
 
         if (!Directory.Exists(installDir)) throw new DirectoryNotFoundException("安装目录不存在：" + installDir);
 
-        // 目标像不像音匣的安装目录（防止把补丁应用到错地方）
-        if (!File.Exists(Path.Combine(installDir, "音匣.exe")) &&
+        // 目标像不像声渊的安装目录（防止把补丁应用到错地方）
+        if (!File.Exists(Path.Combine(installDir, "聲淵.exe")) &&
             !File.Exists(Path.Combine(installDir, "SoundVault.App.dll")))
-            throw new InvalidOperationException("这个目录不像音匣的安装目录：" + installDir);
+            throw new InvalidOperationException("这个目录不像声渊的安装目录：" + installDir);
 
         using var zip = ZipFile.OpenRead(patchPath);
 
@@ -92,7 +92,7 @@ internal static class Patcher
     {
         var list = new List<object>();
 
-        // 清單決定解除安裝會刪什麼：只列音匣自己的檔案，不能把使用者放進來的檔案也收進去
+        // 清單決定解除安裝會刪什麼：只列聲淵自己的檔案，不能把使用者放進來的檔案也收進去
         var gone = removed.Select(r => InstallLayout.ResolveProgramFile(dir, r)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = InstallLayout.ProgramFiles(dir)
             .Concat(changed.Select(r => InstallLayout.ResolveProgramFile(dir, r)).OfType<string>().Where(File.Exists))

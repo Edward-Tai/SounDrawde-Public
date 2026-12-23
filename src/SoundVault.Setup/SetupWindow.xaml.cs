@@ -46,8 +46,8 @@ public partial class SetupWindow : Window
     private string _suggestedDir = "";
 
     private static string DefaultDir(bool portable) => portable
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SoundVault")
-        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\SoundVault");
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "SounDrawde")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\SounDrawde");
 
     private string AiDir(string dir) => InstallLayout.AiDir(Portable ? dir : null);
 
@@ -66,7 +66,7 @@ public partial class SetupWindow : Window
         StartMenuBox.Visibility = DesktopBox.Visibility = Portable ? Visibility.Collapsed : Visibility.Visible;
         AiPanel.Visibility = InstallLayout.HasAi(AiDir(PathBox.Text)) ? Visibility.Collapsed : Visibility.Visible;
         bool gpu = InstallLayout.HasNvidia();
-        AiHint.Text = $"安裝完成後由音匣下載約 {InstallLayout.AiDownloadGb(gpu):0.0} GB（"
+        AiHint.Text = $"安裝完成後由聲淵下載約 {InstallLayout.AiDownloadGb(gpu):0.0} GB（"
             + (gpu ? "已偵測到 NVIDIA 顯示卡" : "沒有偵測到 NVIDIA 顯示卡，建立索引會慢很多")
             + $"），過程需要約 {InstallLayout.AiDiskGb(gpu):0} GB 空間，可以隨時停止、續傳。之後也能在「設定 → AI 與語意」安裝。\n"
             + "GLAP 模型內含 Meta 的 SONAR 文字模型，部分版本限非商業使用；商業使用前請先確認授權。";
@@ -173,7 +173,7 @@ public partial class SetupWindow : Window
 
     private string ShortcutSummary()
     {
-        if (Portable) return "沒有建立捷徑，請從資料夾裡的「音匣.exe」啟動。";
+        if (Portable) return "沒有建立捷徑，請從資料夾裡的「聲淵.exe」啟動。";
 
         var parts = new List<string>();
         if (StartMenuBox.IsChecked == true) parts.Add(Installer.StartMenuOk ? "開始功能表 ✔" : "開始功能表 ✘ 沒有建立成功");
@@ -217,14 +217,14 @@ public partial class SetupWindow : Window
         switch (InstallLayout.Check(dir, portable, oldPath))
         {
             case InstallLayout.Location.IsStandard:
-                Stop("這個資料夾已經有標準版音匣，可攜版請選別的位置。");
+                Stop("這個資料夾已經有標準版聲淵，可攜版請選別的位置。");
                 return;
             case InstallLayout.Location.IsPortable:
-                Stop("這個資料夾是可攜版音匣，或裡面已有 data 資料夾；標準版請選別的位置。");
+                Stop("這個資料夾是可攜版聲淵，或裡面已有 data 資料夾；標準版請選別的位置。");
                 return;
             case InstallLayout.Location.NotEmpty:
                 if (!await AskAsync("資料夾裡已有其他檔案",
-                    $"{dir}\n\n安裝時會把音匣的檔案放進這裡，同名的檔案會被覆蓋。建議選一個空資料夾。",
+                    $"{dir}\n\n安裝時會把聲淵的檔案放進這裡，同名的檔案會被覆蓋。建議選一個空資料夾。",
                     "仍要安裝", "換位置"))
                 {
                     Stop("");
@@ -264,7 +264,7 @@ public partial class SetupWindow : Window
         // 1) 有正在运行的实例？请用户自己关，不强制结束（可能有没存的东西）
         if (!await EnsureAppClosedAsync(dir))
         {
-            Stop("已取消：請先關閉正在執行的音匣，再按「安裝」。");
+            Stop("已取消：請先關閉正在執行的聲淵，再按「安裝」。");
             return;
         }
 
@@ -332,14 +332,14 @@ public partial class SetupWindow : Window
 
             ProgressFill.Width = trackWidth;
             _installDir = dir;
-            FinishPathText.Text = (portable ? "可攜版已放到：" : "音匣已安裝到：") + dir;
+            FinishPathText.Text = (portable ? "可攜版已放到：" : "聲淵已安裝到：") + dir;
             FinishShortcutText.Text = ShortcutSummary();
-            LaunchBox.Content = WantAi && !_elevated ? "立即啟動 音匣，並開始下載 AI" : "立即啟動 音匣";
+            LaunchBox.Content = WantAi && !_elevated ? "立即啟動 聲淵，並開始下載 AI" : "立即啟動 聲淵";
             FinishDataText.Text = (portable
-                    ? "設定、索引、快取和日誌都在這個資料夾的 data 裡，搬移時請先退出音匣，再整個資料夾一起搬。不用時直接刪除資料夾即可。"
+                    ? "設定、索引、快取和日誌都在這個資料夾的 data 裡，搬移時請先退出聲淵，再整個資料夾一起搬。不用時直接刪除資料夾即可。"
                     : "評分、標籤、收藏與索引會存在 %LocalAppData%\\SoundVault，解除安裝時會保留。")
-                + (WantAi && _elevated ? "\n\nAI 還沒下載：請從捷徑開啟音匣，到「設定 → AI 與語意」按「下載安裝 AI」。" : "")
-                + (_restartNeeded ? "\n\n.NET 要求重新開機；如果音匣打不開，請先重新開機。" : "");
+                + (WantAi && _elevated ? "\n\nAI 還沒下載：請從捷徑開啟聲淵，到「設定 → AI 與語意」按「下載安裝 AI」。" : "")
+                + (_restartNeeded ? "\n\n.NET 要求重新開機；如果聲淵打不開，請先重新開機。" : "");
             SetupLog.Info("安装界面", "安装完成 ✔ " + dir);
             SetStep(3);
         }
@@ -361,13 +361,13 @@ public partial class SetupWindow : Window
         SetupLog.Warn("安装", "缺少 .NET 桌面运行时：" + detail);
 
         if (!await AskAsync("需要安裝 .NET 10 桌面執行環境",
-            "音匣需要它才能啟動，這台電腦還沒有。\n\n" +
+            "聲淵需要它才能啟動，這台電腦還沒有。\n\n" +
             "要現在從微軟官方網站下載並安裝嗎？下載約 60 MB，會安裝到系統並需要系統管理員權限；" +
             "下載後會先核對檔案，確認無誤才執行。",
             "下載並安裝", "取消"))
         {
             SetStep(1);
-            Notice("已取消：沒有 .NET 10，音匣無法啟動，所以沒有安裝。");
+            Notice("已取消：沒有 .NET 10，聲淵無法啟動，所以沒有安裝。");
             return false;
         }
 
@@ -396,7 +396,7 @@ public partial class SetupWindow : Window
         {
             SetupLog.Warn("安装", "使用者取消 .NET 安裝");
             SetStep(1);
-            Notice("已取消：.NET 10 沒有安裝，音匣也沒有安裝。");
+            Notice("已取消：.NET 10 沒有安裝，聲淵也沒有安裝。");
             return false;
         }
         catch (Exception ex)
@@ -435,7 +435,7 @@ public partial class SetupWindow : Window
             IOException io when code == unchecked((int)0x80070027) || code == unchecked((int)0x80070070)
                 => "磁碟空間不足，安裝需要約 200 MB。",
             IOException io when code == unchecked((int)0x80070020)
-                => "檔案正被其他程式使用（可能是還在執行的音匣，或防毒軟體正在掃描）。關閉後再重試。",
+                => "檔案正被其他程式使用（可能是還在執行的聲淵，或防毒軟體正在掃描）。關閉後再重試。",
             IOException io when code == unchecked((int)0x80070005)
                 => "寫入被拒絕。可能是防毒軟體擋下，或這個資料夾需要系統管理員權限。",
             _ when step == "解壓縮程式檔案" && inner is InvalidOperationException
@@ -477,7 +477,7 @@ public partial class SetupWindow : Window
     private string BuildDiagnostic(string dir, Exception? ex)
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("音匣 SoundVault 安装失败诊断");
+        sb.AppendLine("聲淵 安装失败诊断");
         sb.AppendLine("时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
         sb.AppendLine("安装器版本：" + (Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "?"));
         sb.AppendLine("系统：" + Environment.OSVersion.VersionString + " / " + (Environment.Is64BitOperatingSystem ? "64 位" : "32 位"));
@@ -589,15 +589,15 @@ public partial class SetupWindow : Window
 
     // ── 升级检测（v0.44）────────────────────────────────────
 
-    /// <summary>這個資料夾裡的音匣還開著就請使用者自己關，關好才繼續；不強制結束。</summary>
+    /// <summary>這個資料夾裡的聲淵還開著就請使用者自己關，關好才繼續；不強制結束。</summary>
     private async Task<bool> EnsureAppClosedAsync(string dir)
     {
         bool again = false;
         while (InstallLayout.RunningFrom(dir) > 0)
         {
-            if (!await AskAsync(again ? "音匣還在執行" : "請先關閉音匣",
-                "音匣正在執行，檔案使用中無法安裝。\n\n" +
-                "請先退出音匣，再按「已關閉，繼續」。如果關掉視窗後還在系統匣（工作列右下角），請在圖示上按右鍵退出。",
+            if (!await AskAsync(again ? "聲淵還在執行" : "請先關閉聲淵",
+                "聲淵正在執行，檔案使用中無法安裝。\n\n" +
+                "請先退出聲淵，再按「已關閉，繼續」。如果關掉視窗後還在系統匣（工作列右下角），請在圖示上按右鍵退出。",
                 "已關閉，繼續", "取消安裝")) return false;
             again = true;
             await Task.Delay(500);
@@ -641,6 +641,8 @@ public partial class SetupWindow : Window
         if (!ok) return false;
 
         var uninstaller = Path.Combine(oldPath, UninstallerName);
+        if (!File.Exists(uninstaller) && File.Exists(Path.Combine(oldPath, InstallLayout.OldUninstallerName)))
+            uninstaller = Path.Combine(oldPath, InstallLayout.OldUninstallerName);
         if (!File.Exists(uninstaller))
         {
             SetStep(1);
@@ -676,7 +678,7 @@ public partial class SetupWindow : Window
         return false;
     }
 
-    /// <summary>用户改完路径离开输入框时，顺手把 SoundVault 补上，免得装到某个目录的根上。</summary>
+    /// <summary>用户改完路径离开输入框时，顺手把 SounDrawde 补上，免得装到某个目录的根上。</summary>
     private void PathBox_LostFocus(object sender, RoutedEventArgs e)
     {
         var fixedDir = Installer.ResolveInstallDir(PathBox.Text.Trim());
@@ -687,7 +689,7 @@ public partial class SetupWindow : Window
     {
         var dlg = new OpenFolderDialog { Title = "選擇安裝位置" };
         if (dlg.ShowDialog() == true)
-            PathBox.Text = Installer.ResolveInstallDir(dlg.FolderName);   // 选完就补 SoundVault（v0.43 修）
+            PathBox.Text = Installer.ResolveInstallDir(dlg.FolderName);   // 选完就补 SounDrawde（v0.43 修）
     }
 }
 
@@ -708,8 +710,8 @@ internal static class Installer
         .GetManifestResourceNames().Contains(PayloadResourceName);
 
     /// <summary>
-    /// 规整安装目录：用户选/输了路径但结尾不是 SoundVault 时，自动补一层子目录。
-    /// 例：D:\Apps → D:\Apps\SoundVault；已经带 SoundVault 就不再叠加；盘符根 D:\ → D:\SoundVault。
+    /// 规整安装目录：用户选/输了路径但结尾不是 SounDrawde 时，自动补一层子目录。
+    /// 例：D:\Apps → D:\Apps\SounDrawde；已经带 SounDrawde 就不再叠加；盘符根 D:\ → D:\SounDrawde。
     /// </summary>
     public static string ResolveInstallDir(string dir)
     {
@@ -719,11 +721,12 @@ internal static class Installer
         if (trimmed.Length == 0) return "";
 
         // 盘符根：C:\ 去尾部分隔符后是 "C:"，要补回来
-        if (trimmed.Length == 2 && trimmed[1] == ':') return trimmed + "\\SoundVault";
+        if (trimmed.Length == 2 && trimmed[1] == ':') return trimmed + "\\SounDrawde";
 
         var leaf = Path.GetFileName(trimmed);
-        if (leaf.Equals("SoundVault", StringComparison.OrdinalIgnoreCase)) return trimmed;
-        return Path.Combine(trimmed, "SoundVault");
+        if (leaf.Equals("SounDrawde", StringComparison.OrdinalIgnoreCase)
+            || leaf.Equals("SoundVault", StringComparison.OrdinalIgnoreCase)) return trimmed;      // 改名前裝的位置照用
+        return Path.Combine(trimmed, "SounDrawde");
     }
 
     /// <summary>目标目录能不能写（不存在时看最近的已存在父目录）。</summary>
@@ -785,10 +788,10 @@ internal static class Installer
         catch { }   // 拿不到磁盘信息就算了，不影响安装
 
         // 界面那边已经请用户关过；这里再确认一次（静默安装也走这里），还开着就停，不强制结束
-        Step("確認音匣已關閉", () =>
+        Step("確認聲淵已關閉", () =>
         {
             if (InstallLayout.RunningFrom(dir) > 0)
-                throw new InvalidOperationException("音匣正在執行，請先退出再安裝。");
+                throw new InvalidOperationException("聲淵正在執行，請先退出再安裝。");
         });
 
         // 先放可攜標記再解壓：主程式只要存在，就一定是可攜模式
@@ -796,7 +799,7 @@ internal static class Installer
             Step("建立可攜資料夾", () =>
             {
                 File.WriteAllText(Path.Combine(dir, InstallLayout.PortableMarker),
-                    "這是音匣可攜版的標記檔，請不要刪除。\r\n設定、索引、快取和日誌都在 data 資料夾；整個資料夾可以一起搬到別台電腦。\r\n",
+                    "這是聲淵可攜版的標記檔，請不要刪除。\r\n設定、索引、快取和日誌都在 data 資料夾；整個資料夾可以一起搬到別台電腦。\r\n",
                     new System.Text.UTF8Encoding(true));
                 Directory.CreateDirectory(Path.Combine(dir, InstallLayout.DataFolder));
                 SetupLog.UseDir(Path.Combine(dir, InstallLayout.DataFolder, "logs"));
@@ -858,21 +861,23 @@ internal static class Installer
 
         Step("建立開始功能表捷徑", () =>
         {
-            if (!createStartMenu) return;
             var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            RemoveOldLink(programs);
+            if (!createStartMenu) return;
             // 直接放在「开始菜单\程序」根下：按 Win 打开就是「所有应用」里的一条，不用再点开同名文件夹
-            var legacyFolder = Path.Combine(programs, "音匣 SoundVault");
+            var legacyFolder = Path.Combine(programs, InstallLayout.OldMenuFolder);
             try { if (Directory.Exists(legacyFolder)) Directory.Delete(legacyFolder, recursive: true); } catch { }
-            var lnk = Path.Combine(programs, "音匣 SoundVault.lnk");
+            var lnk = Path.Combine(programs, "聲淵.lnk");
             StartMenuOk = CreateShortcut(lnk, appPath, dir);
             StartMenuPath = lnk;
             if (!StartMenuOk) SetupLog.Warn("安装", "开始菜单快捷方式没有建成 → " + lnk);
         });
         Step("建立桌面捷徑", () =>
         {
-            if (!createDesktop) return;
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var lnk2 = Path.Combine(desktop, "音匣 SoundVault.lnk");
+            RemoveOldLink(desktop);
+            if (!createDesktop) return;
+            var lnk2 = Path.Combine(desktop, "聲淵.lnk");
             DesktopOk = CreateShortcut(lnk2, appPath, dir);
             if (!DesktopOk) SetupLog.Warn("安装", "桌面快捷方式没有建成 → " + lnk2);
         });
@@ -883,10 +888,10 @@ internal static class Installer
         Step("登記到 Windows「應用程式」", () =>
         {
             using var key = Registry.CurrentUser.CreateSubKey(UninstallKey);
-            key.SetValue("DisplayName", "音匣 SoundVault");
+            key.SetValue("DisplayName", "聲淵");
             var ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
             key.SetValue("DisplayVersion", $"{ver.Major}.{ver.Minor}.{ver.Build}");
-            key.SetValue("Publisher", "音匣");
+            key.SetValue("Publisher", "聲淵");
             key.SetValue("InstallLocation", dir);
             key.SetValue("DisplayIcon", appPath);
             key.SetValue("UninstallString", $"\"{uninstaller}\" --uninstall");
@@ -916,6 +921,12 @@ internal static class Installer
         progress(1.0, "完成。");
     }
 
+    /// <summary>改名前的捷徑指向已不存在的執行檔，升級時一併移除。</summary>
+    private static void RemoveOldLink(string folder)
+    {
+        try { File.Delete(Path.Combine(folder, InstallLayout.OldLinkName)); } catch { }
+    }
+
     /// <summary>
     /// 建 .lnk。以前只用 WScript.Shell（WSH 被系统禁用时它返回 null，于是"什么都没建、也不报错"）。
     /// 现在先用 IShellLink，失败了再退回 WScript，最后校验文件是否真的存在。
@@ -929,7 +940,7 @@ internal static class Installer
             var link = (IShellLinkW)new ShellLinkCoClass();
             link.SetPath(target);
             link.SetWorkingDirectory(workDir);
-            link.SetDescription("音匣 SoundVault");
+            link.SetDescription("聲淵");
             link.SetIconLocation(target, 0);
             ((IPersistFile)link).Save(lnkPath, true);
 
@@ -954,7 +965,7 @@ internal static class Installer
             lnk.TargetPath = target;
             lnk.WorkingDirectory = workDir;
             lnk.IconLocation = target;
-            lnk.Description = "音匣 SoundVault";
+            lnk.Description = "聲淵";
             lnk.Save();
         }
         catch (Exception ex)

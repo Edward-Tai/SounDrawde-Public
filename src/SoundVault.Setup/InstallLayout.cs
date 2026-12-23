@@ -6,12 +6,18 @@ namespace SoundVault.Setup;
 
 /// <summary>
 /// 安裝資料夾的共用規則：安裝程式、解除安裝程式與單元測試都用這一份。
-/// 重點是「只動音匣自己裝進去的檔案」：以 manifest.json 為準，data\ 與可攜標記一律不碰。
+/// 重點是「只動聲淵自己裝進去的檔案」：以 manifest.json 為準，data\ 與可攜標記一律不碰。
 /// </summary>
 internal static class InstallLayout
 {
-    public const string AppExeName = "音匣.exe";
-    public const string UninstallerName = "卸载 音匣.exe";
+    public const string AppExeName = "聲淵.exe";
+    public const string UninstallerName = "解除安裝.exe";
+
+    // 改名前（音匣 SoundVault）裝的版本：升級與解除安裝時還要認得
+    public const string OldUninstallerName = "卸载 音匣.exe";
+    public const string OldLinkName = "音匣 SoundVault.lnk";
+    public const string OldMenuFolder = "音匣 SoundVault";
+
     public const string ManifestName = "manifest.json";
 
     /// <summary>可攜標記與資料夾：名稱要和主程式的 AppPaths 一致。</summary>
@@ -146,7 +152,7 @@ internal static class InstallLayout
         }
     }
 
-    // ── AI（由音匣下載，放在資料資料夾的 ai\ 裡）──────────────
+    // ── AI（由聲淵下載，放在資料資料夾的 ai\ 裡）──────────────
 
     /// <summary>給使用者看的大小（GB）；單元測試會和 AI 下載清單核對。</summary>
     public static double AiDownloadGb(bool gpu) => gpu ? 7.6 : 5.0;
@@ -167,16 +173,16 @@ internal static class InstallLayout
         new[] { "runtime", "models", "downloads" }
             .Select(n => Path.Combine(aiDir, n)).Where(Directory.Exists).ToList();
 
-    // ── 執行中的音匣 ───────────────────────────────────────
+    // ── 執行中的聲淵 ───────────────────────────────────────
 
     /// <summary>
-    /// 從這個資料夾執行的音匣有幾個。別處的音匣（例如另一份可攜版）不擋安裝；
+    /// 從這個資料夾執行的聲淵有幾個。別處的聲淵（例如另一份可攜版）不擋安裝；
     /// 讀不到執行檔路徑（權限較高的程序）時當成有，寧可請使用者確認。
     /// </summary>
     public static int RunningFrom(string dir)
     {
         int n = 0;
-        foreach (var name in new[] { "音匣", "SoundVault.App" })
+        foreach (var name in new[] { "聲淵", "音匣", "SoundVault.App" })
         {
             Process[] list;
             try { list = Process.GetProcessesByName(name); } catch { continue; }

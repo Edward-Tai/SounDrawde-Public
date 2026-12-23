@@ -439,7 +439,7 @@ public partial class MainWindow
         }
 
         var info = PackScanner.Scan(root);
-        MessageDialog.Show(this, "素材包识别", info.Summary + "\n\n音匣只给这些文件建索引，不会移动、不会复制原文件。", okText: "知道了");
+        MessageDialog.Show(this, "素材包识别", info.Summary + "\n\n声渊只给这些文件建索引，不会移动、不会复制原文件。", okText: "知道了");
     }
     private async System.Threading.Tasks.Task ExportAsync()
     {
@@ -560,7 +560,7 @@ public partial class MainWindow
         progress.Report(n, items.Count, cancelled ? "已取消" : "写入清单…");
         await Dispatcher.Yield(DispatcherPriority.Background);
 
-        var csvName = $"音匣导出清单_{DateTime.Now:yyyyMMdd_HHmm}.csv";
+        var csvName = Lang.T("声渊导出清单_") + $"{DateTime.Now:yyyyMMdd_HHmm}.csv";
         await File.WriteAllTextAsync(Path.Combine(targetDir, csvName), string.Join("\r\n", rows),
                                      new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         Services.Log.Info("导出", $"完成 导出={n} 个 CSV={csvName} 取消={cancelled} 目标={targetDir}");
