@@ -427,16 +427,26 @@ public partial class DuplicateDialog : Window
     private void SmartSelect_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
+        var rules = _store.DuplicateKeepRules;
         BulkCheck(() =>
         {
             foreach (var g in _groups)
             {
                 var entries = g.Rows.Select(r => r.Entry).ToList();
-                int keep = DuplicateFinder.PickBestKeepIndex(entries);
+                int keep = rules.PickKeepIndex(entries, g.IsExact);
                 for (int i = 0; i < g.Rows.Count; i++)
                     g.Rows[i].IsChecked = i != keep;
             }
         });
+    }
+
+    private void KeepRules_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (KeepRulesDialog.Edit(this, _store.DuplicateKeepRules) is not { } rules) return;
+        _store.DuplicateKeepRules = rules;
+        _store.SaveDebounced();
+        if (_groups.Count > 0 && !_scanning) StatusText.Text = Lang.T("保留规则已保存，请重新点「智能勾选副本」。");
     }
 
     private void ClearSelect_Click(object sender, MouseButtonEventArgs e)

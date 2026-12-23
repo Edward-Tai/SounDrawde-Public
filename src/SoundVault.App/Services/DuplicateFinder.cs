@@ -36,7 +36,7 @@ public sealed class DuplicateGroup
 /// <summary>
 /// 重複音檔排查核心：
 /// 1. 完全重複（Exact Hash）：大小分組 → 首尾 64 KB 局部雜湊 → 完整 SHA-256 三階段漏斗，避免無謂磁碟讀取。
-/// 2. 智慧保留建議：優先保留高採樣率 → 高位深 → 高評分 → 多標籤 → 較短路徑。
+/// 2. 智慧保留：依使用者設定的 KeepRules 決定每組建議保留哪一份。
 /// 3. 清理方式由呼叫端決定（資源回收筒／移到資料夾／永久刪除）；每組都先鎖住一份保留檔再處理副本。
 /// </summary>
 public static class DuplicateFinder
@@ -132,34 +132,6 @@ public static class DuplicateFinder
         }
 
         return groups.OrderByDescending(g => g.ReclaimableBytes).ThenByDescending(g => g.Entries.Count).ToList();
-    }
-
-    /// <summary>建議保留的項目索引：最高採樣率 → 最高位深 → 最高評分 → 最多標籤 → 較短路徑。</summary>
-    public static int PickBestKeepIndex(IReadOnlyList<DuplicateEntry> entries)
-    {
-        if (entries.Count == 0) return -1;
-        int bestIdx = 0;
-        for (int i = 1; i < entries.Count; i++)
-        {
-            if (CompareKeepPriority(entries[i], entries[bestIdx]) > 0)
-                bestIdx = i;
-        }
-        return bestIdx;
-    }
-
-    private static int CompareKeepPriority(DuplicateEntry a, DuplicateEntry b)
-    {
-        int cmp = a.SampleRate.CompareTo(b.SampleRate);
-        if (cmp != 0) return cmp;
-        cmp = a.Bits.CompareTo(b.Bits);
-        if (cmp != 0) return cmp;
-        cmp = a.Rating.CompareTo(b.Rating);
-        if (cmp != 0) return cmp;
-        cmp = a.TagCount.CompareTo(b.TagCount);
-        if (cmp != 0) return cmp;
-        cmp = b.Path.Length.CompareTo(a.Path.Length); // 較短路徑優先
-        if (cmp != 0) return cmp;
-        return string.Compare(b.Path, a.Path, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ComputePartialHash(string path, long size)

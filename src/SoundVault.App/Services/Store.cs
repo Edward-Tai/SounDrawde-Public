@@ -299,6 +299,9 @@ public sealed class Store
     /// <summary>使用者略過的版本：啟動時不再提醒，手動檢查仍會顯示（僅本機，不同步）。</summary>
     public string SkippedUpdateVersion { get; set; } = "";
 
+    /// <summary>重複音檔「智慧勾選」的保留規則（僅本機，不同步）。</summary>
+    public KeepRules DuplicateKeepRules { get; set; } = new();
+
     /// <summary>LLM 翻译（需求 4.10 第二层）：供应商 + BaseURL + Key + 模型。</summary>
     public string LlmProviderId { get; set; } = "deepseek";
     public string LlmBaseUrl { get; set; } = "";

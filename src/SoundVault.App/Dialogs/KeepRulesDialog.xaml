@@ -1,0 +1,111 @@
+<Window x:Class="SoundVault.App.Dialogs.KeepRulesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="声渊" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Width="720" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" ResizeMode="NoResize"
+        FontFamily="Microsoft YaHei UI" FontSize="{DynamicResource FontCard}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Window.Resources>
+        <DataTemplate x:Key="FolderRow">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Click="Remove_Click" Style="{StaticResource BtnIcon}" Content="✕" ToolTip="移除"/>
+                <Button DockPanel.Dock="Right" Click="Down_Click" Style="{StaticResource BtnIcon}" Content="↓" ToolTip="下移"/>
+                <Button DockPanel.Dock="Right" Click="Up_Click" Style="{StaticResource BtnIcon}" Content="↑" ToolTip="上移"/>
+                <TextBlock Text="{Binding Text}" ToolTip="{Binding Text}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextPrimary}"/>
+            </DockPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="CriteriaRow">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Click="Down_Click" Style="{StaticResource BtnIcon}" Content="↓" ToolTip="下移"/>
+                <Button DockPanel.Dock="Right" Click="Up_Click" Style="{StaticResource BtnIcon}" Content="↑" ToolTip="上移"/>
+                <CheckBox IsChecked="{Binding IsOn, Mode=TwoWay}" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text}" Foreground="{DynamicResource TextPrimary}"/>
+                </CheckBox>
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource PanelBorder}"
+            BorderThickness="1" CornerRadius="{DynamicResource R12}" Padding="12,8" Margin="8"
+            MouseLeftButtonDown="Root_MouseDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="30" ShadowDepth="8" Opacity="0.5" Color="Black"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <TextBlock Text="保留规则" FontSize="{DynamicResource FontInput}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"
+                       Text="「智能勾选副本」会依这里的规则决定每组保留哪一份：先看文件夹，再由上到下比较其他条件。"/>
+
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <Grid>
+                        <TextBlock Text="优先保留的文件夹" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Click="PickFolder_Click" Tag="Keep" Style="{StaticResource BtnText}" Content="选择…"/>
+                            <Button Click="TypeFolder_Click" Tag="Keep" Style="{StaticResource BtnText}" Content="输入名称…"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="122" Margin="0,4,0,0" Padding="8" CornerRadius="{DynamicResource R8}"
+                            Background="{DynamicResource SearchBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+                        <Grid>
+                            <TextBlock x:Name="KeepEmpty" Text="未设置" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="KeepList" ItemTemplate="{StaticResource FolderRow}"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Grid>
+                        <TextBlock Text="优先删除的文件夹" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Click="PickFolder_Click" Tag="Drop" Style="{StaticResource BtnText}" Content="选择…"/>
+                            <Button Click="TypeFolder_Click" Tag="Drop" Style="{StaticResource BtnText}" Content="输入名称…"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="122" Margin="0,4,0,0" Padding="8" CornerRadius="{DynamicResource R8}"
+                            Background="{DynamicResource SearchBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+                        <Grid>
+                            <TextBlock x:Name="DropEmpty" Text="未设置" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextTertiary}"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="DropList" ItemTemplate="{StaticResource FolderRow}"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Grid>
+            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextTertiary}" FontSize="{DynamicResource FontCardMeta}"
+                       Text="越上面越优先。「选择」只比对那个位置；「输入名称」会比对任何位置的同名文件夹。"/>
+
+            <TextBlock Text="其他条件" Margin="0,8,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <Border Margin="0,4,0,0" Padding="8" CornerRadius="{DynamicResource R8}"
+                    Background="{DynamicResource SearchBg}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1">
+                <ItemsControl x:Name="CriteriaList" ItemTemplate="{StaticResource CriteriaRow}"/>
+            </Border>
+
+            <CheckBox x:Name="RandomBox" Margin="0,8,0,0" Content="条件都相同时，随机保留一份"/>
+            <CheckBox x:Name="AcousticBox" Margin="0,8,0,0" Content="声学近似的结果也套用文件夹规则（可能删掉音质较好的那份）"/>
+            <TextBlock x:Name="ErrorText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                       Foreground="{DynamicResource Danger}"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button Click="Reset_Click" Margin="0,0,8,0" Style="{StaticResource DialogGhostBtn}" Content="恢复默认"/>
+                <Button Click="Cancel_Click" Margin="0,0,8,0" Style="{StaticResource DialogGhostBtn}" Content="取消"/>
+                <Button Click="Save_Click" Style="{StaticResource DialogPrimaryBtn}" Content="保存"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

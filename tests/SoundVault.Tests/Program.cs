@@ -1803,14 +1803,51 @@ Console.WriteLine("Batch4D_Duplicates");
         Eq("重複組內僅含 2 檔", 2, groups[0].Entries.Count);
         Eq("ReclaimableBytes == 160 KB", (long)base160k.Length, groups[0].ReclaimableBytes);
 
-        // PickBestKeepIndex 優先保留高採樣率 / 高位深 / 高評分
+        // KeepRules：使用者自訂的保留優先順序
         var keepCandidates = new[]
         {
             new DuplicateEntry { Path = @"C:\a\low.wav", SampleRate = 44100, Bits = 16, Rating = 5 },
             new DuplicateEntry { Path = @"C:\b\best.wav", SampleRate = 96000, Bits = 24, Rating = 2 },
             new DuplicateEntry { Path = @"C:\c\mid.wav", SampleRate = 96000, Bits = 16, Rating = 4 }
         };
-        Eq("PickBestKeepIndex 優先保留 96k/24bit", 1, DuplicateFinder.PickBestKeepIndex(keepCandidates));
+        Eq("保留規則：預設優先保留 96k/24bit", 1, new KeepRules().PickKeepIndex(keepCandidates, true));
+        Eq("保留規則：評分排第一時留評分最高的", 0,
+            new KeepRules { Criteria = { [0] = KeepRules.Rating, [2] = KeepRules.SampleRate } }.PickKeepIndex(keepCandidates, true));
+        Eq("保留規則：沒有項目", -1, new KeepRules().PickKeepIndex(Array.Empty<DuplicateEntry>(), true));
+
+        HashSet<int> Picks(KeepRules rules, params string[] ps)
+        {
+            var es = ps.Select(p => new DuplicateEntry { Path = p }).ToList();
+            var r = new Random(7);
+            return Enumerable.Range(0, 200).Select(_ => rules.PickKeepIndex(es, true, r)).ToHashSet();
+        }
+        const string KA = @"D:\L\甲\", KB = @"D:\L\乙\", KX = @"D:\L\丙\", KO = @"D:\L\其他\";
+        var folderRules = new KeepRules { KeepFolders = { "甲", "乙" }, DropFolders = { "丙", "丁" }, Criteria = new(), RandomTie = true };
+        Check("保留規則：優先保留依清單順序", Picks(folderRules, KO + "a.wav", KB + "a.wav", KA + @"s\a.wav").SetEquals(new[] { 2 }));
+        Check("保留規則：優先保留的有多個時隨機留一", Picks(folderRules, KA + "a.wav", KO + "a.wav", KA + "b.wav").SetEquals(new[] { 0, 2 }));
+        Check("保留規則：先刪優先刪除的", Picks(folderRules, KX + "a.wav", KO + "a.wav", KX + "b.wav").SetEquals(new[] { 1 }));
+        Check("保留規則：優先刪除清單越前面越先刪", Picks(folderRules, KX + "a.wav", @"D:\L\丁\a.wav").SetEquals(new[] { 1 }));
+        Check("保留規則：全在優先刪除裡也留一", Picks(folderRules, KX + "a.wav", KX + "b.wav").SetEquals(new[] { 0, 1 }));
+        Check("保留規則：同時符合兩邊時以保留為準", Picks(folderRules, KO + "a.wav", KX + @"甲\a.wav").SetEquals(new[] { 1 }));
+        Check("保留規則：名稱須完全相符、檔名不算",
+            Picks(folderRules, @"D:\L\甲備份\a.wav", KO + "甲.wav", @"D:\L\丙2\a.wav").Count == 3);
+        Check("保留規則：不隨機時固定留同一份", Picks(new KeepRules { Criteria = new() }, KO + "b.wav", KO + "a.wav").SetEquals(new[] { 1 }));
+        Check("保留規則：路徑只比對該位置，不含同名開頭的資料夾",
+            KeepRules.Matches(@"D:\L\甲", KA + @"s\a.wav") && !KeepRules.Matches(@"D:\L\甲", @"D:\L\甲2\a.wav")
+            && !KeepRules.Matches(@"D:\L\甲", @"E:\L\甲\a.wav") && KeepRules.Matches(@"D:\", KA + "a.wav") && KeepRules.Matches(@"D:\", @"D:\a.wav")
+            && KeepRules.Matches(@"\\nas\snd", @"\\nas\snd\x\a.wav"));
+        var near = new[] { new DuplicateEntry { Path = KA + "a.wav", SampleRate = 44100 }, new DuplicateEntry { Path = KO + "a.wav", SampleRate = 96000 } };
+        var nearRules = new KeepRules { KeepFolders = { "甲" } };
+        Check("保留規則：聲學近似預設不看資料夾，開啟後才看",
+            nearRules.PickKeepIndex(near, true) == 0 && nearRules.PickKeepIndex(near, false) == 1
+            && new KeepRules { KeepFolders = { "甲" }, FoldersForAcoustic = true }.PickKeepIndex(near, false) == 0);
+        Check("保留規則：整理輸入",
+            KeepRules.Normalize("  甲 ") == "甲" && KeepRules.Normalize(@"D:\L\甲\") == @"D:\L\甲" && KeepRules.Normalize(@"D:\") == @"D:\"
+            && KeepRules.Normalize(@"甲\乙") is null && KeepRules.Normalize("a?b") is null && KeepRules.Normalize("  ") is null && KeepRules.Normalize("D:") is null);
+        var savedRules = System.Text.Json.JsonSerializer.Deserialize<KeepRules>(System.Text.Json.JsonSerializer.Serialize(folderRules))!;
+        Check("保留規則：存檔後讀回相同（全部關閉的條件不會變回預設）",
+            savedRules.KeepFolders.SequenceEqual(folderRules.KeepFolders) && savedRules.DropFolders.SequenceEqual(folderRules.DropFolders)
+            && savedRules.Criteria.Count == 0 && savedRules.RandomTie);
 
         // RemoveCopies：清理副本但一定留一份
         {

@@ -189,6 +189,12 @@
             <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                 <Border Height="30" MinWidth="72" CornerRadius="{DynamicResource R8}" Padding="8,0" Margin="0,0,8,0" Cursor="Hand"
                         Background="Transparent" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
+                        MouseLeftButtonDown="KeepRules_Click">
+                    <TextBlock Text="保留规则…" FontSize="{DynamicResource FontSide}"
+                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Border>
+                <Border Height="30" MinWidth="72" CornerRadius="{DynamicResource R8}" Padding="8,0" Margin="0,0,8,0" Cursor="Hand"
+                        Background="Transparent" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
                         MouseLeftButtonDown="SmartSelect_Click">
                     <TextBlock Text="智能勾选副本" FontSize="{DynamicResource FontSide}"
                                Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
