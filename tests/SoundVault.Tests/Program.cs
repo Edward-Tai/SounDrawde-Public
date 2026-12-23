@@ -1812,6 +1812,96 @@ Console.WriteLine("Batch4D_Duplicates");
         };
         Eq("PickBestKeepIndex 優先保留 96k/24bit", 1, DuplicateFinder.PickBestKeepIndex(keepCandidates));
 
+        // RemoveCopies：清理副本但一定留一份
+        {
+            string dd = Path.Combine(dupTmp, "del");
+            Directory.CreateDirectory(dd);
+            DuplicateEntry Mk(string n, int size = 1000)
+            {
+                string p = Path.Combine(dd, n);
+                Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+                File.WriteAllBytes(p, new byte[size]);
+                return new DuplicateEntry { Path = p, SizeBytes = size };
+            }
+            var later = DateTime.UtcNow.AddMinutes(1);
+            var k1 = Mk("k.wav"); var c1 = Mk("c1.wav"); var c2 = Mk("c2.wav");
+            var r1 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { c1, c2 }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 刪除副本並留下保留檔",
+                r1.Removed.Count == 2 && r1.Failed.Count == 0 && File.Exists(k1.Path) && !File.Exists(c1.Path) && !File.Exists(c2.Path));
+
+            var c3 = Mk("c3.wav");
+            var gone = new DuplicateEntry { Path = Path.Combine(dd, "gone.wav"), SizeBytes = 1000 };
+            var r2 = DuplicateFinder.RemoveCopies(new[] { gone }, new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 保留檔不存在時整組不刪", r2.Removed.Count == 0 && r2.Failed.Count == 1 && File.Exists(c3.Path));
+            var r3 = DuplicateFinder.RemoveCopies(Array.Empty<DuplicateEntry>(), new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 沒有保留檔時不刪", r3.Removed.Count == 0 && File.Exists(c3.Path));
+
+            var badKeep = Mk("bad.wav", 900);
+            var r4 = DuplicateFinder.RemoveCopies(
+                new[] { new DuplicateEntry { Path = badKeep.Path, SizeBytes = 1000 } }, new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 保留檔大小已變時不刪", r4.Removed.Count == 0 && File.Exists(c3.Path));
+            var r5 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { c3 }, true, DateTime.UtcNow.AddHours(-1), DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 掃描後變動過的檔案不刪", r5.Removed.Count == 0 && File.Exists(c3.Path));
+            var r6 = DuplicateFinder.RemoveCopies(new[] { gone, k1 }, new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 改用同組另一份可用的保留檔", r6.Removed.Count == 1 && File.Exists(k1.Path));
+
+            // 唯讀檔可刪；刪不掉時要還原唯讀
+            var ro = Mk("ro.wav");
+            const FileAttributes Pinned = (FileAttributes)0x80000;     // 雲端硬碟「保留在本機」的檔案也會帶這個屬性
+            File.SetAttributes(ro.Path, FileAttributes.ReadOnly | FileAttributes.Archive | Pinned);
+            File.SetAttributes(k1.Path, FileAttributes.ReadOnly);
+            using (File.Open(ro.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var busy = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { ro }, true, later, DuplicateFinder.DeleteFile);
+                Check("RemoveCopies 唯讀檔使用中刪不掉時還原唯讀",
+                    busy.Removed.Count == 0 && new FileInfo(ro.Path).IsReadOnly);
+            }
+            var r8 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { ro }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 可刪除唯讀副本，保留檔維持唯讀",
+                r8.Removed.Count == 1 && !File.Exists(ro.Path) && new FileInfo(k1.Path).IsReadOnly);
+            File.SetAttributes(k1.Path, FileAttributes.Normal);
+
+            // 目錄連結：兩個路徑其實是同一個檔案，不可刪掉唯一一份
+            var only = Mk(@"real\only.wav");
+            string link = Path.Combine(dd, "link");
+            using (var mk = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                       $"/c mklink /J \"{link}\" \"{Path.Combine(dd, "real")}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+                mk.WaitForExit();
+            string viaLink = Path.Combine(link, "only.wav");
+            Check("目錄連結已建立", File.Exists(viaLink));
+            var r7 = DuplicateFinder.RemoveCopies(new[] { only },
+                new[] { new DuplicateEntry { Path = viaLink, SizeBytes = 1000 } }, true, later, DuplicateFinder.DeleteFile);
+            Check("RemoveCopies 副本是同一個檔案時不刪", r7.Removed.Count == 0 && File.Exists(only.Path));
+            Directory.Delete(link);
+
+            // 移到資料夾：保留結構、同名不覆蓋、唯讀保留
+            string batch = Path.Combine(dupTmp, "batch");
+            var m1 = Mk(@"a\same.wav"); var m2 = Mk(@"b\same.wav");
+            File.SetAttributes(m2.Path, FileAttributes.ReadOnly);
+            var r9 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { m1, m2 }, true, later, p => DuplicateFinder.MoveFile(p, batch));
+            string t1 = DuplicateFinder.MoveTarget(batch, m1.Path), t2 = DuplicateFinder.MoveTarget(batch, m2.Path);
+            Check("移到資料夾：同名檔案都在、原檔已移走、唯讀保留",
+                r9.Removed.Count == 2 && File.Exists(t1) && File.Exists(t2) && !File.Exists(m1.Path) && !File.Exists(m2.Path)
+                && new FileInfo(t2).IsReadOnly && File.Exists(k1.Path));
+            File.SetAttributes(t2, FileAttributes.Normal);
+            var m3 = Mk(@"a\same.wav");
+            var r10 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { m3 }, true, later, p => DuplicateFinder.MoveFile(p, batch));
+            Check("移到資料夾：目的地已有同名檔時不覆蓋、原檔保留", r10.Failed.Count == 1 && File.Exists(m3.Path));
+        }
+
+        Eq("移動位置：保留磁碟與資料夾", @"E:\out\D\L\a.wav", DuplicateFinder.MoveTarget(@"E:\out", @"D:\L\a.wav"));
+        Eq("移動位置：網路路徑", @"E:\out\nas\snd\L\a.wav", DuplicateFinder.MoveTarget(@"E:\out", @"\\nas\snd\L\a.wav"));
+
+        // 回收筒容量
+        Check("回收筒：已使用加這次超過上限才算放不下",
+            !RecycleBin.Exceeds(60, 40, 100) && RecycleBin.Exceeds(61, 40, 100) && RecycleBin.Exceeds(1, 120, 100) && RecycleBin.Exceeds(1, 0, 0));
+        Eq("回收筒：預設上限公式", 192819L, RecycleBin.DefaultLimit((3726L << 30) + (1L << 20)) >> 20);
+        Eq("回收筒：網路路徑沒有回收筒", 0L, RecycleBin.Limit(@"\\nas\snd\"));
+        string sysRoot = Path.GetPathRoot(Environment.SystemDirectory)!;
+        Check("回收筒：讀得到系統磁碟，超大檔案判定放不下",
+            RecycleBin.VolumeRoot(Environment.SystemDirectory).Equals(sysRoot, StringComparison.OrdinalIgnoreCase)
+            && RecycleBin.Overflow(new[] { (Path.Combine(sysRoot, "x.wav"), long.MaxValue / 4) }).Count == 1);
+
         // IndexDb.FilesForDuplicateCheck & RemovePaths
         using var db = IndexDb.Open(Path.Combine(dupTmp, "index.db"));
         const string lib = @"C:\LibDup";

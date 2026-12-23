@@ -92,7 +92,7 @@
 
             <!-- 狀態列 -->
             <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,8" FontSize="{DynamicResource FontSide}"
-                       Foreground="{DynamicResource TextSecondary}" Text="选择模式后点「开始扫描」。清理操作一律移至 Windows 回收站，可随时还原。"/>
+                       Foreground="{DynamicResource TextSecondary}" Text="选择模式后点「开始扫描」。副本会移至回收站；回收站放不下时，会先询问处理方式。"/>
 
             <!-- 結果群組清單（虛擬化 ListBox） -->
             <Border Grid.Row="3" CornerRadius="{DynamicResource R8}" Background="{DynamicResource SearchBg}"

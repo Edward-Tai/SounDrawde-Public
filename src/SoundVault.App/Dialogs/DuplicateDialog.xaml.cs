@@ -76,6 +76,7 @@ public partial class DuplicateDialog : Window
             private set { if (_summary == value) return; _summary = value; OnPropertyChanged(); }
         }
 
+        public bool IsExact => _kind == "exact";
         public ObservableCollection<RowVm> Rows { get; } = new();
 
         public GroupVm(int index, DuplicateGroup grp, Action onCheckedChanged)
@@ -122,6 +123,7 @@ public partial class DuplicateDialog : Window
     private CancellationTokenSource? _cts;
     private bool _scanning;
     private bool _bulkChecking;
+    private DateTime _scannedAtUtc;
     private bool _acousticMode;
     private double _threshold = 0.97;
 
@@ -248,6 +250,7 @@ public partial class DuplicateDialog : Window
         EmptyHint.Visibility = Visibility.Visible;
         UpdateDeleteButton();
 
+        _scannedAtUtc = DateTime.UtcNow;
         var cts = new CancellationTokenSource();
         _cts = cts;
 
@@ -482,61 +485,130 @@ public partial class DuplicateDialog : Window
         e.Handled = true;
         if (_scanning) return;
 
-        var checkedRows = _groups.SelectMany(g => g.Rows).Where(r => r.IsChecked).ToList();
-        if (checkedRows.Count == 0) return;
+        // 每組至少要有一份沒勾選的檔案；整組都勾選的不處理
+        var work = new List<(List<DuplicateEntry> Keep, List<DuplicateEntry> Copies, bool Exact)>();
+        int fullGroups = 0;
+        foreach (var g in _groups)
+        {
+            var copies = g.Rows.Where(r => r.IsChecked).Select(r => r.Entry).ToList();
+            if (copies.Count == 0) continue;
+            var keep = g.Rows.Where(r => !r.IsChecked).Select(r => r.Entry).ToList();
+            if (keep.Count == 0) { fullGroups++; continue; }
+            work.Add((keep, copies, g.IsExact));
+        }
+        if (work.Count == 0)
+        {
+            if (fullGroups > 0) StatusText.Text = Lang.T("每组至少要保留一份，请先取消勾选要保留的音档。");
+            return;
+        }
 
-        long bytes = checkedRows.Sum(r => Math.Max(0L, r.Entry.SizeBytes));
-        bool ok = MessageDialog.Confirm(
-            this,
-            Lang.T("确认移至回收站"),
-            Lang.T($"确定将已勾选的 {checkedRows.Count} 个音档（约 {FormatBytes(bytes)}）移至 Windows 回收站吗？\n\n此操作不会永久删除文件，可随时从回收站还原。"),
-            yesText: Lang.T("移至回收站"),
-            noText: Lang.T("取消"));
-        if (!ok) return;
+        int count = work.Sum(w => w.Copies.Count);
+        long bytes = work.Sum(w => w.Copies.Sum(c => Math.Max(0L, c.SizeBytes)));
+        string note = "";
+        if (work.Any(w => !w.Exact))
+            note += "\n" + Lang.T("声学近似的音档内容并不完全相同，请先确认。");
+        if (fullGroups > 0)
+            note += "\n" + string.Format(Lang.T("另有 {0} 组全部勾选，不会处理。"), fullGroups.ToString("N0"));
+
+        // 回收筒放得下才用回收筒；放不下時 Windows 會永久刪除（或擠掉裡面原有的檔案），所以先問使用者
+        var files = work.SelectMany(w => w.Copies).Select(c => (c.Path, Math.Max(0L, c.SizeBytes))).ToList();
+        List<RecycleOverflow> full;
+        IsEnabled = false;      // 查詢期間不接受操作，避免連點開出兩個視窗
+        try { full = await Task.Run(() => RecycleBin.Overflow(files)); }
+        finally { IsEnabled = true; }
+        Action<string> remove;
+        string doing, done1;
+        if (full.Count == 0)
+        {
+            if (!MessageDialog.Confirm(this, Lang.T("确认移至回收站"),
+                    string.Format(Lang.T("将已勾选的 {0} 个音档（约 {1}）移至回收站，每组至少保留一份。\n\n需要时可以从回收站还原。"),
+                        count.ToString("N0"), FormatBytes(bytes)) + note,
+                    yesText: Lang.T("移至回收站"), noText: Lang.T("取消")))
+                return;
+            remove = DuplicateFinder.Recycle;
+            doing = "正在移至回收站";
+            done1 = Lang.T("已将 {0} 个音档移至回收站，已同步更新索引。");
+        }
+        else
+        {
+            string body = string.Format(Lang.T("已勾选 {0} 个音档，约 {1}。"), count.ToString("N0"), FormatBytes(bytes));
+            foreach (var v in full)
+                body += "\n" + (v.Limit <= 0
+                    ? string.Format(Lang.T("{0} 没有可用的回收站。"), v.Root)
+                    : string.Format(Lang.T("{0} 的回收站上限 {1}，已使用 {2}，这次需要 {3}。"),
+                        v.Root, FormatBytes(v.Limit), FormatBytes(v.Used), FormatBytes(v.Need)));
+            var choice = RecycleLimitDialog.Ask(this, body + note, files, _store.Libraries);
+            if (choice.Action == RecycleLimitAction.Cancel) return;
+            if (choice.Action == RecycleLimitAction.Move)
+            {
+                string batch = choice.Folder;
+                remove = p => DuplicateFinder.MoveFile(p, batch);
+                doing = "正在移动";
+                done1 = Lang.T("已将 {0} 个音档移到：") + batch + Lang.T("，已同步更新索引。");
+            }
+            else
+            {
+                remove = DuplicateFinder.DeleteFile;
+                doing = "正在删除";
+                done1 = Lang.T("已永久删除 {0} 个音档，已同步更新索引。");
+            }
+        }
 
         _onStop();
-        var targets = checkedRows.Select(r => (r.Path, r.Name)).ToList();
         _scanning = true;
-        StatusText.Text = Lang.T($"正在将 {targets.Count} 个音档移至回收站…");
+        ScanBtnText.Text = Lang.T("停止");
         UpdateDeleteButton();
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        var ct = cts.Token;
+        var scannedAt = _scannedAtUtc;
+        IProgress<int> progress = new Progress<int>(n =>
+        {
+            if (_scanning) StatusText.Text = $"{Lang.T(doing)}：{n:N0} / {count:N0}";
+        });
 
-        List<string> removed;
-        List<string> failed;
-        try
+        var removed = new List<string>();
+        var failed = new List<(string Path, string Error)>();
+        await Task.Run(() =>
         {
-            (removed, failed) = await Task.Run(() =>
+            int done = 0, reported = 0;
+            foreach (var (keep, copies, exact) in work)
             {
-                var rem = new List<string>();
-                var fail = new List<string>();
-                foreach (var (path, name) in targets)
-                {
-                    if (DuplicateFinder.MoveToRecycleBin(path, out var err))
-                        rem.Add(path);
-                    else
-                        fail.Add($"{name}：{err}");
-                }
-                return (rem, fail);
-            });
-        }
-        finally
-        {
-            _scanning = false;
-        }
+                if (ct.IsCancellationRequested) break;
+                var (rem, fail) = DuplicateFinder.RemoveCopies(keep, copies, exact, scannedAt, remove);
+                removed.AddRange(rem);
+                failed.AddRange(fail);
+                done += copies.Count;
+                if (done - reported >= 100 || done == count) { reported = done; progress.Report(done); }
+            }
+        });
+        bool stopped = ct.IsCancellationRequested;
+        if (ReferenceEquals(_cts, cts)) _cts = null;
+        cts.Dispose();
+        _scanning = false;
+        ScanBtnText.Text = Lang.T("开始扫描");
 
         if (removed.Count > 0)
         {
             var removedSet = new HashSet<string>(removed, StringComparer.OrdinalIgnoreCase);
             _onPathsRemoved(removed);
 
-            for (int gi = _groups.Count - 1; gi >= 0; gi--)
+            // 大量移除時先解除綁定，避免清單逐筆重排
+            GroupList.ItemsSource = null;
+            var remain = new List<GroupVm>();
+            foreach (var g in _groups)
             {
-                var g = _groups[gi];
+                int before = g.Rows.Count;
                 for (int ri = g.Rows.Count - 1; ri >= 0; ri--)
                     if (removedSet.Contains(g.Rows[ri].Path))
                         g.Rows.RemoveAt(ri);
-                if (g.Rows.Count < 2) _groups.RemoveAt(gi);
-                else g.RefreshHeader();
+                if (g.Rows.Count < 2) continue;
+                if (g.Rows.Count != before) g.RefreshHeader();
+                remain.Add(g);
             }
+            _groups.Clear();
+            foreach (var g in remain) _groups.Add(g);
+            GroupList.ItemsSource = _groups;
             if (_groups.Count == 0)
             {
                 EmptyHint.Text = Lang.T("已处理完毕");
@@ -545,9 +617,11 @@ public partial class DuplicateDialog : Window
         }
 
         UpdateDeleteButton();
-        StatusText.Text = failed.Count == 0
-            ? Lang.T($"已将 {removed.Count} 个音档移至回收站，并同步更新索引。")
-            : Lang.T($"已移至回收站 {removed.Count} 个，失败 {failed.Count} 个（首个：{failed[0]}）。");
+        string result = done1.Replace("{0}", removed.Count.ToString("N0"));
+        if (failed.Count > 0)
+            result += string.Format(Lang.T("未处理 {0} 个（首个："), failed.Count.ToString("N0")) + $"{Path.GetFileName(failed[0].Path)}：{Lang.T(failed[0].Error)}）";
+        if (stopped) result = Lang.T("已停止。") + result;
+        StatusText.Text = result;
     }
 
     private void PlayRow_Click(object sender, MouseButtonEventArgs e)
