@@ -2801,6 +2801,17 @@ Console.WriteLine("GroupFolderResolver");
         string.Join(",", mergedSubs.Select(Path.GetFileName)));
     Check("HasSubDirs 動態掛載回傳 true",
         GroupFolderResolver.HasSubDirs(@"D:\Lib\FX", Array.Empty<string>(), new[] { @"D:\Lib\FX" }, Array.Empty<string>(), SubFn, CountFn, null));
+
+    var deepPaths = new[] { @"D:\Lib\FX\in.wav", @"D:\Lib\FX2\a.wav", @"E:\x\b.wav", @"E:\x\y\c.wav", @"E:\x\cut.wav" };
+    var deepFolders = new[] { @"D:\Lib\FX", @"D:\Lib\FX\Hit", @"E:\x\m" };
+    string Deep(string? d)
+    {
+        var (dd, lp) = GroupFolderResolver.DeepScope(d, deepPaths, deepFolders, new[] { @"E:\x\cut.wav" });
+        return string.Join(",", dd) + "|" + string.Join(",", lp);
+    }
+    Eq("DeepScope 整個群組：頂層資料夾＋不在其中的散音檔", @"D:\Lib\FX,E:\x\m|D:\Lib\FX2\a.wav,E:\x\b.wav,E:\x\y\c.wav", Deep(null));
+    Eq("DeepScope 已掛載資料夾的子層只讀該層以下", @"D:\Lib\FX\Hit|", Deep(@"D:\Lib\FX\Hit\"));
+    Eq("DeepScope 未掛載的上層只含底下的掛載與散音檔", @"E:\x\m|E:\x\b.wav,E:\x\y\c.wav", Deep(@"E:\x"));
 }
 
 // ── 群組區／收藏區拖曳重排與顏色同步 ──────────────────────

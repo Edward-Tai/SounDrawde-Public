@@ -123,6 +123,26 @@ public partial class MainWindow
             DirectIndexedSubDirs, CountIndexedFolder, GroupDirIndexOf(col));
     }
 
+    /// <summary>深度模式：群組（或群組裡某個資料夾）連同所有子資料夾的音檔，已排除的不列。</summary>
+    private List<FileRow> GroupFilesDeep(Collection col, string? dir)
+    {
+        var rows = new List<FileRow>();
+        if (_db is null) return rows;
+
+        var tree = CollectGroupTree(col);
+        var (dirs, loose) = GroupFolderResolver.DeepScope(dir, tree.Paths, tree.Folders, tree.ExcludedPaths);
+        var seen = new HashSet<string>(tree.ExcludedPaths, StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var d in dirs)
+                rows.AddRange(_db.FilesUnderDir(d).Where(r => seen.Add(r.Path)));
+            if (loose.Count > 0)
+                rows.AddRange(_db.FilesByPaths(loose).Where(r => seen.Add(r.Path)));
+        }
+        catch (Exception ex) { CrashLog("读取群组深度列表失败：" + ex); }
+        return rows;
+    }
+
     /// <summary>删除群组：连同所有子群组一起删（调用方负责先确认）。</summary>
     private void DeleteGroupTree(Collection root)
     {

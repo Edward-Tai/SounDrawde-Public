@@ -3410,6 +3410,8 @@ public partial class MainWindow : Window
 
         InvalidateViewSig();
         if (_currentFolder is not null) OpenFolder(_currentFolder);
+        else if (_viewKind == ViewKind.Collection && _currentCollection is not null)
+            LoadCollectionView(_currentCollection, _collectionDir);
         else if (_viewKind == ViewKind.Library && _lib is not null) ShowLibrary(_lib.RootPath);
         else if (_viewKind == ViewKind.All)
         {

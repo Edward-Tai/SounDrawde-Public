@@ -1043,13 +1043,13 @@ public partial class MainWindow
                                  .Where(p => !excludedRoot.Contains(p)
                                              && !all.Any(d => IsUnder(p, d) || string.Equals(p, d, StringComparison.OrdinalIgnoreCase)))
                                  .ToList();
-            var loose = _db?.FilesByPaths(loosePaths) ?? new List<FileRow>();
+            var loose = _deep ? GroupFilesDeep(col, null) : _db?.FilesByPaths(loosePaths) ?? new List<FileRow>();
 
             ApplyContentLayout(showFolders: top.Count > 0, showAssets: loose.Count > 0);
             SetAssets(loose);
 
             ContentStat.Text = top.Count > 0
-                ? $"{top.Count} 个文件夹 · {loose.Count} 个单独加入的音效"
+                ? (_deep ? $"{top.Count} 个文件夹 · {loose.Count} 个音效" : $"{top.Count} 个文件夹 · {loose.Count} 个单独加入的音效")
                 : $"{loose.Count} 个音效";
         }
         else
@@ -1063,13 +1063,13 @@ public partial class MainWindow
             FillGroupFolders(subs);
 
             var excludedSet = new HashSet<string>(tree.ExcludedPaths, StringComparer.OrdinalIgnoreCase);
-            var files = new List<FileRow>();
+            var files = _deep ? GroupFilesDeep(col, dir) : new List<FileRow>();
             var seenFilePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool fullyMounted = tree.Folders.Any(f => GroupFolderResolver.IsUnderOrSame(dir, f));
 
             try
             {
-                if (fullyMounted && _db is not null)
+                if (!_deep && fullyMounted && _db is not null)
                 {
                     foreach (var row in _db.FilesInDir(dir))
                     {
@@ -1078,7 +1078,7 @@ public partial class MainWindow
                     }
                 }
 
-                var looseDirect = dirIdx.DirectFiles(dir)
+                var looseDirect = _deep ? new List<string>() : dirIdx.DirectFiles(dir)
                     .Where(p => !excludedSet.Contains(p) && !seenFilePaths.Contains(p))
                     .ToList();
                 if (looseDirect.Count > 0 && _db is not null)

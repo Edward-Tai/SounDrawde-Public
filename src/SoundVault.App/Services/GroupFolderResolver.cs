@@ -236,6 +236,34 @@ public static class GroupFolderResolver
         return result;
     }
 
+    /// <summary>
+    /// 深度模式的範圍：要連同子資料夾一起讀的目錄，以及不在這些目錄裡的散音檔。
+    /// dir 為空代表整個群組；已排除的音檔不會出現在散音檔中，目錄內的仍須由呼叫端濾掉。
+    /// </summary>
+    public static (List<string> Dirs, List<string> LoosePaths) DeepScope(
+        string? dir,
+        IReadOnlyList<string> paths,
+        IReadOnlyList<string> folders,
+        IReadOnlyList<string> excludedPaths)
+    {
+        var normDir = NormalizeDir(dir);
+        var dirs = PruneNestedFolders(folders);
+        if (normDir.Length > 0)
+        {
+            dirs = dirs.Any(f => IsUnderOrSame(normDir, f))
+                ? new List<string> { normDir }
+                : dirs.Where(f => IsUnderOrSame(f, normDir)).ToList();
+        }
+
+        var excluded = BuildPathSet(excludedPaths);
+        var loose = BuildPathSet(paths)
+            .Where(p => !excluded.Contains(p)
+                        && (normDir.Length == 0 || IsUnderOrSame(p, normDir))
+                        && !IsInAnyFolder(p, dirs))
+            .ToList();
+        return (dirs, loose);
+    }
+
     public static bool HasSubDirs(
         string dir,
         IReadOnlyList<string> paths,
