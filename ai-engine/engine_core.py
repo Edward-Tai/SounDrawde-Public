@@ -185,6 +185,33 @@ def parse_clip_id(clip_id: str) -> tuple[str, float | None, float | None]:
     return clip_id, None, None
 
 
+def audio_ext(path: str) -> str:
+    """副檔名（小寫）。檔名只有「.wav」時 os.path.splitext 會當成沒有副檔名，這裡與聲淵的判斷一致。"""
+    name = os.path.basename(path)
+    dot = name.rfind(".")
+    return name[dot:].lower() if dot >= 0 else ""
+
+
+def _to_mono(data: np.ndarray) -> np.ndarray:
+    """混成單聲道（輸入為 [取樣, 聲道]）。左右反相會互相抵銷：平均後幾乎無聲時，改取較大聲的聲道。"""
+    mono = data.mean(axis=1)
+    if data.shape[1] < 2 or len(data) == 0 or float(np.abs(mono).max()) >= SILENT_PEAK:
+        return mono
+    loudest = int(np.argmax(np.square(data, dtype=np.float64).sum(axis=0)))
+    return data[:, loudest].copy()
+
+
+def _ffmpeg_decode(path: str, sr: int, scan_sec: float, channels: int) -> np.ndarray:
+    out = subprocess.run(
+        [FFMPEG, "-v", "quiet", "-t", str(scan_sec), "-i", path,
+         "-f", "f32le", "-ac", str(channels), "-ar", str(sr), "-"],
+        capture_output=True,
+        timeout=60,
+    ).stdout
+    data = np.frombuffer(out, dtype=np.float32)
+    return data[: data.size // channels * channels].reshape(-1, channels)
+
+
 def _read_raw_audio(path: str, sr: int, scan_sec: float) -> np.ndarray | None:
     """優先用 soundfile 讀取，失敗再用 ffmpeg。"""
     try:
@@ -193,7 +220,7 @@ def _read_raw_audio(path: str, sr: int, scan_sec: float) -> np.ndarray | None:
         if frames <= 0:
             return None
         data, file_sr = sf.read(path, frames=frames, dtype="float32", always_2d=True)
-        data = data.mean(axis=1)
+        data = _to_mono(data)
         if file_sr != sr:
             data = soxr.resample(data, file_sr, sr).astype(np.float32)
         return data
@@ -202,13 +229,10 @@ def _read_raw_audio(path: str, sr: int, scan_sec: float) -> np.ndarray | None:
     if not FFMPEG:
         return None
     try:
-        out = subprocess.run(
-            [FFMPEG, "-v", "quiet", "-t", str(scan_sec), "-i", path,
-             "-f", "f32le", "-ac", "1", "-ar", str(sr), "-"],
-            capture_output=True,
-            timeout=60,
-        ).stdout
-        data = np.frombuffer(out, dtype=np.float32)
+        data = _ffmpeg_decode(path, sr, scan_sec, 1)[:, 0]
+        if data.size and float(np.abs(data).max()) < SILENT_PEAK:
+            # 可能是反相抵銷：保留左右聲道重讀一次再判斷
+            data = _to_mono(_ffmpeg_decode(path, sr, scan_sec, 2))
         return data if data.size else None
     except Exception:
         return None

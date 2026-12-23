@@ -127,6 +127,35 @@ class ShortAudioTests(unittest.TestCase):
             self.assertEqual(engine_core.explain_no_clips(path), reason)
 
 
+class DownmixTests(unittest.TestCase):
+    """左右反相的音檔平均後會抵銷，要改取較大聲的聲道。"""
+
+    def setUp(self):
+        self.tone = (0.5 * np.sin(np.arange(24000) * 0.05)).astype(np.float32)
+
+    def test_opposite_phase_uses_louder_channel(self):
+        quiet = np.stack([self.tone, -self.tone * 0.9999], axis=1)
+        np.testing.assert_array_equal(engine_core._to_mono(quiet), self.tone)
+        np.testing.assert_array_equal(engine_core._to_mono(quiet[:, ::-1]), self.tone)
+
+    def test_normal_audio_is_unchanged(self):
+        for data in (np.stack([self.tone, self.tone * 0.2], axis=1), np.stack([self.tone, -self.tone * 0.9], axis=1), self.tone[:, None]):
+            np.testing.assert_array_equal(engine_core._to_mono(data), data.mean(axis=1))
+
+    def test_silence_stays_silent(self):
+        self.assertEqual(float(np.abs(engine_core._to_mono(np.zeros((100, 2), np.float32))).max()), 0.0)
+
+    def test_opposite_phase_file_yields_clips_with_both_decoders(self):
+        import soundfile as sf
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "反相.wav")
+            sf.write(path, np.stack([self.tone, -self.tone], axis=1), 48000, subtype="FLOAT")
+            self.assertTrue(engine_core.load_audio_clips_multi_sr(path))
+            if engine_core.FFMPEG:
+                with mock.patch.object(engine_core.sf, "info", side_effect=RuntimeError):
+                    self.assertTrue(engine_core.load_audio_clips_multi_sr(path))
+
+
 class MultiLibraryTests(unittest.TestCase):
     """聲淵管理的多音效庫：路徑對應、離線保留與移除。"""
 
@@ -180,6 +209,11 @@ class MultiLibraryTests(unittest.TestCase):
         with mock.patch.object(idx_mod, "_execute_update_plan", fake):
             idx_mod._run_update(self.out, purge_removed=purge)
         return got.get("embed", []), got.get("drop", [])
+
+    def test_scan_includes_file_named_only_extension(self):
+        (self.a / ".WAV").write_bytes(b"x")
+        self._use(("A", self.a))
+        self.assertIn("@A\\.WAV", idx_mod.scan_library_stats()[0])
 
     def test_offline_library_keeps_its_index(self):
         self._use(("A", self.a), ("B", self.b / "unplugged"))

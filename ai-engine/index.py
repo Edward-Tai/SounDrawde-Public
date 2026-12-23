@@ -27,6 +27,7 @@ from engine_core import (
     GlapModel,
     l2_normalize,
     limit_gpu_memory,
+    audio_ext,
     explain_no_clips,
     load_audio_clips_multi_sr,
     load_audio_region_multi_sr,
@@ -45,7 +46,7 @@ STATUS_FILE = "_update_status.json"
 COMMIT_FILE = "COMMIT"             # 三模型的新索引都已備妥、正在換上；中斷後先把這一步做完
 LIBRARIES_FILE = "libraries.json"  # 聲淵管理模式的索引標記（與單庫索引路徑格式不同，不可互相同步）
 DECODE_RULES_FILE = "decode_rules.txt"
-DECODE_RULES = 2                   # 放寬「哪些音檔可分析」時加 1，下次更新會重試先前失敗的檔案一次
+DECODE_RULES = 3                   # 放寬「哪些音檔可分析」時加 1，下次更新會重試先前失敗的檔案一次
 MODIFIED_CONFIRM_RATIO = 0.05
 MODIFIED_CONFIRM_MIN = 100
 
@@ -110,7 +111,7 @@ def _scan_root(prefix: str, root: str, stats: dict[str, list[int]]):
                             if not entry.name.startswith(".") and os.path.normcase(entry.path) not in nested:
                                 stack.append(entry.path)
                         elif entry.is_file(follow_symlinks=False):
-                            if os.path.splitext(entry.name)[1].lower() in AUDIO_EXTS:
+                            if audio_ext(entry.name) in AUDIO_EXTS:
                                 st = entry.stat(follow_symlinks=False)
                                 rel = prefix + entry.path[root_len:]
                                 stats[rel] = [int(st.st_size), int(st.st_mtime)]
@@ -161,9 +162,9 @@ def match_renames(vanished_stats: dict[str, list[int]], added_stats: dict[str, l
     # ① 檔名 + 大小 + 修改時間（資料夾改名／整包搬移）
     run_pass(lambda p, st: (os.path.basename(p).lower(), int(st[0]), int(st[1])))
     # ② 同目錄 + 副檔名 + 大小 + 修改時間（同資料夾內音檔改名）
-    run_pass(lambda p, st: (os.path.dirname(p).lower(), os.path.splitext(p)[1].lower(), int(st[0]), int(st[1])))
+    run_pass(lambda p, st: (os.path.dirname(p).lower(), audio_ext(p), int(st[0]), int(st[1])))
     # ③ 副檔名 + 大小 + 修改時間（跨資料夾搬移兼改名）
-    run_pass(lambda p, st: (os.path.splitext(p)[1].lower(), int(st[0]), int(st[1])))
+    run_pass(lambda p, st: (audio_ext(p), int(st[0]), int(st[1])))
     return renames
 
 

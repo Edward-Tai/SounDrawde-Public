@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    雙向同步本地 ai-engine\index_full 與 Dropbox 中轉目錄（避免直接讀寫雲端同步檔造成鎖檔或損壞）。
+    雙向同步本機的 AI 索引（%LOCALAPPDATA%\SounDrawde\ai\index）與 Dropbox 中轉目錄（避免直接讀寫雲端同步檔造成鎖檔或損壞）。
 
 .EXAMPLE
     .\sync_index.ps1 -Direction push
@@ -21,7 +21,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$localDir = Join-Path $PSScriptRoot "index_full"
+$localDir = Join-Path $env:LOCALAPPDATA "SounDrawde\ai\index"
 if ($Direction -eq 'push') {
     $src = $localDir
     $dst = $DropboxIndexDir
@@ -93,6 +93,14 @@ if ($missingOrEmpty.Count -gt 0) {
     foreach ($m in $missingOrEmpty) {
         Write-Host "       - $m" -ForegroundColor Red
     }
+    exit 2
+}
+
+# ── 防呆：單庫與多庫的索引路徑寫法不同，不可互相覆蓋（與聲淵的 IsSameLayout 一致） ──
+if ((Test-Path -LiteralPath (Join-Path $dst "file_stats.json")) -and
+    ((Test-Path -LiteralPath (Join-Path $src "libraries.json")) -ne (Test-Path -LiteralPath (Join-Path $dst "libraries.json")))) {
+    Write-Host ""
+    Write-Host "[中止] 兩邊的 AI 索引格式不同（單一音效庫與多音效庫），不能互相覆蓋。" -ForegroundColor Red
     exit 2
 }
 
