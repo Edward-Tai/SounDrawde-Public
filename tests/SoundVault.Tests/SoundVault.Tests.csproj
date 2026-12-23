@@ -83,6 +83,7 @@
     <Compile Include="..\..\src\SoundVault.App\Services\FuzzyMatch.cs" Link="Services\FuzzyMatch.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\BwfMeta.cs" Link="Services\BwfMeta.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\IxmlMeta.cs" Link="Services\IxmlMeta.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\UpdateChecker.cs" Link="Services\UpdateChecker.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\Store.cs" Link="Services\Store.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ViewTab.cs" Link="Services\ViewTab.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SyncService.cs" Link="Services\SyncService.cs" />

@@ -293,6 +293,12 @@ public sealed class Store
     /// <summary>更新源地址（需求 4.7）：http(s) 的 JSON 地址，或本地文件路径。</summary>
     public string UpdateFeedUrl { get; set; } = "";
 
+    /// <summary>啟動時檢查更新（僅本機，不同步）。</summary>
+    public bool CheckUpdateOnStart { get; set; } = true;
+
+    /// <summary>使用者略過的版本：啟動時不再提醒，手動檢查仍會顯示（僅本機，不同步）。</summary>
+    public string SkippedUpdateVersion { get; set; } = "";
+
     /// <summary>LLM 翻译（需求 4.10 第二层）：供应商 + BaseURL + Key + 模型。</summary>
     public string LlmProviderId { get; set; } = "deepseek";
     public string LlmBaseUrl { get; set; } = "";

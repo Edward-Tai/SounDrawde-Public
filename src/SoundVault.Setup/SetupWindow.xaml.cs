@@ -94,6 +94,30 @@ public partial class SetupWindow : Window
         };
     }
 
+    /// <summary>更新模式：由聲淵啟動，固定更新這個資料夾，沿用原本的版本與捷徑。</summary>
+    private bool _update;
+
+    public void PresetUpdate(string dir, bool portable)
+    {
+        if (_payloadMissing) return;
+        _update = true;
+        PortableRadio.IsChecked = portable;
+        AiBox.IsChecked = false;
+        AiPanel.Visibility = StartMenuBox.Visibility = DesktopBox.Visibility = Visibility.Collapsed;
+        StartMenuBox.IsChecked = Installer.HasStartMenuShortcut;
+        DesktopBox.IsChecked = Installer.HasDesktopShortcut;
+        PathBox.Text = _installDir = dir;
+        PathBox.IsEnabled = false;
+
+        Loaded += async (_, _) =>
+        {
+            SetStep(2);
+            LogText.Text = "正在等待聲淵結束…";
+            for (int i = 0; i < 40 && InstallLayout.RunningFrom(dir) > 0; i++) await Task.Delay(500);
+            await RunInstallAsync();
+        };
+    }
+
     // ── 步骤切换 ───────────────────────────────────────────
 
     private void SetStep(int s)
@@ -108,7 +132,7 @@ public partial class SetupWindow : Window
         PageError.Visibility = s == 4 ? Visibility.Visible : Visibility.Collapsed;
         PagePrompt.Visibility = s == 5 ? Visibility.Visible : Visibility.Collapsed;
 
-        BackBtn.Visibility = (s is 1 or 4 or 6) ? Visibility.Visible : Visibility.Collapsed;
+        BackBtn.Visibility = (s is 1 or 4 or 6) && !_update ? Visibility.Visible : Visibility.Collapsed;
 
         NextBtn.Content = s switch
         {
@@ -187,7 +211,11 @@ public partial class SetupWindow : Window
         {
             try
             {
-                Process.Start(new ProcessStartInfo(Path.Combine(_installDir, AppExeName), WantAi && !_elevated ? "--install-ai" : "") { UseShellExecute = true });
+                // 更新時可能是以系統管理員身分執行：經由檔案總管啟動，聲淵才會是一般權限（否則無法拖放到其他軟體）
+                if (_update && SetupLog.IsElevated())
+                    Process.Start("explorer.exe", "\"" + Path.Combine(_installDir, AppExeName) + "\"");
+                else
+                    Process.Start(new ProcessStartInfo(Path.Combine(_installDir, AppExeName), WantAi && !_elevated ? "--install-ai" : "") { UseShellExecute = true });
             }
             catch { }
         }
@@ -199,7 +227,7 @@ public partial class SetupWindow : Window
 
     private async Task RunInstallAsync()
     {
-        var dir = Installer.ResolveInstallDir(PathBox.Text.Trim());
+        var dir = _update ? _installDir : Installer.ResolveInstallDir(PathBox.Text.Trim());
         PathBox.Text = dir;
         if (dir.Length == 0)
         {
@@ -269,7 +297,7 @@ public partial class SetupWindow : Window
         }
 
         // 2) 旧版本装在别的位置？提示先卸载（可攜版与标准版互不影响，不用管）
-        if (!portable && oldPath.Length > 0 && !SameDir(oldPath, dir))
+        if (!_update && !portable && oldPath.Length > 0 && !SameDir(oldPath, dir))
         {
             if (!await EnsureAppClosedAsync(oldPath) || !await RemoveOldInstallAsync(oldPath, oldVersion, dir))
             {
@@ -292,6 +320,12 @@ public partial class SetupWindow : Window
                     UseShellExecute = true,
                     Verb = "runas"
                 };
+                if (_update)
+                {
+                    psi.Arguments = "";
+                    psi.ArgumentList.Add("--update");
+                    psi.ArgumentList.Add(dir);
+                }
                 SetupLog.Info("提权", "目标不可写，重启自身请求管理员 → " + dir);
                 Process.Start(psi);
                 Application.Current.Shutdown();
@@ -332,8 +366,8 @@ public partial class SetupWindow : Window
 
             ProgressFill.Width = trackWidth;
             _installDir = dir;
-            FinishPathText.Text = (portable ? "可攜版已放到：" : "聲淵已安裝到：") + dir;
-            FinishShortcutText.Text = ShortcutSummary();
+            FinishPathText.Text = (_update ? "聲淵已更新：" : portable ? "可攜版已放到：" : "聲淵已安裝到：") + dir;
+            FinishShortcutText.Text = _update ? "" : ShortcutSummary();
             LaunchBox.Content = WantAi && !_elevated ? "立即啟動 聲淵，並開始下載 AI" : "立即啟動 聲淵";
             FinishDataText.Text = (portable
                     ? "設定、索引、快取和日誌都在這個資料夾的 data 裡，搬移時請先退出聲淵，再整個資料夾一起搬。不用時直接刪除資料夾即可。"
@@ -700,6 +734,11 @@ internal static class Installer
     public static bool StartMenuOk { get; private set; }
     public static bool DesktopOk { get; private set; }
     public static string StartMenuPath { get; private set; } = "";
+
+    private static string StartMenuLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "聲淵.lnk");
+    private static string DesktopLink => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "聲淵.lnk");
+    public static bool HasStartMenuShortcut => File.Exists(StartMenuLink);
+    public static bool HasDesktopShortcut => File.Exists(DesktopLink);
     private const string AppExeName = InstallLayout.AppExeName;
     private const string UninstallerName = InstallLayout.UninstallerName;
     private const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\SoundVault";
@@ -867,7 +906,7 @@ internal static class Installer
             // 直接放在「开始菜单\程序」根下：按 Win 打开就是「所有应用」里的一条，不用再点开同名文件夹
             var legacyFolder = Path.Combine(programs, InstallLayout.OldMenuFolder);
             try { if (Directory.Exists(legacyFolder)) Directory.Delete(legacyFolder, recursive: true); } catch { }
-            var lnk = Path.Combine(programs, "聲淵.lnk");
+            var lnk = StartMenuLink;
             StartMenuOk = CreateShortcut(lnk, appPath, dir);
             StartMenuPath = lnk;
             if (!StartMenuOk) SetupLog.Warn("安装", "开始菜单快捷方式没有建成 → " + lnk);
@@ -877,7 +916,7 @@ internal static class Installer
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             RemoveOldLink(desktop);
             if (!createDesktop) return;
-            var lnk2 = Path.Combine(desktop, "聲淵.lnk");
+            var lnk2 = DesktopLink;
             DesktopOk = CreateShortcut(lnk2, appPath, dir);
             if (!DesktopOk) SetupLog.Warn("安装", "桌面快捷方式没有建成 → " + lnk2);
         });

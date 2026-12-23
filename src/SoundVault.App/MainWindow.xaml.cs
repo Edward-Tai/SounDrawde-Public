@@ -3981,6 +3981,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         _store.CubaseSpotMode = dlg.CubaseSpotMode2;
         _store.CubaseAddTrackHotkey = dlg.CubaseAddTrackHotkey2;
         _store.TrayEnabled = dlg.TrayEnabled2;
+        _store.CheckUpdateOnStart = dlg.CheckUpdateOnStart2;
         _store.AutostartEnabled = dlg.AutostartEnabled2;
         Services.Autostart.Set(_store.AutostartEnabled);
         ApplyShellSettings();

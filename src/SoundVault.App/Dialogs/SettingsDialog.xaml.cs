@@ -85,6 +85,7 @@ public partial class SettingsDialog : Window
     public bool HoverPreviewEnabled => HoverPreviewBox.IsChecked == true;
     public bool UcsBadgeEnabled => UcsBadgeBox.IsChecked == true;
     public bool TrayEnabled2 => TrayBox.IsChecked == true;
+    public bool CheckUpdateOnStart2 => UpdateOnStartBox.IsChecked == true;
     public bool AutostartEnabled2 => AutostartBox.IsChecked == true;
 
     public bool SmoothScrollEnabled => ScrollAnimBox.IsChecked == true;
@@ -182,6 +183,7 @@ public partial class SettingsDialog : Window
         HotKeyBox.Text = GlobalHotKeyBoxText();
 
         TrayBox.IsChecked = store.TrayEnabled;
+        UpdateOnStartBox.IsChecked = store.CheckUpdateOnStart;
         AutostartBox.IsChecked = store.AutostartEnabled;
         InitLangCombo(store.LangCode);
         _animMs = store.ScrollAnimMs > 0 ? store.ScrollAnimMs : 140;

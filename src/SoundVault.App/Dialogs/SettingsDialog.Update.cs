@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -50,22 +49,8 @@ public partial class SettingsDialog
 
             if (result.Status == UpdateStatus.Newer && result.Info is not null)
             {
-                string body = result.Message;
-                if (result.Info.Notes.Length > 0) body += "\n\n更新内容：\n" + result.Info.Notes;
-                body += result.Info.Url.Length > 0
-                    ? "\n\n要现在打开下载页吗？"
-                    : "\n\n（更新源里没给下载页地址）";
-
-                bool hasUrl = result.Info.Url.Length > 0;
-                var answer = MessageBox.Show(this, body, "发现新版本",
-                    hasUrl ? MessageBoxButton.YesNo : MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-
-                if (hasUrl && answer == MessageBoxResult.Yes)
-                {
-                    try { Process.Start(new ProcessStartInfo(result.Info.Url) { UseShellExecute = true }); }
-                    catch (Exception ex) { MessageBox.Show(this, "打不开浏览器：" + ex.Message, Lang.T("声渊")); }
-                }
+                if (UpdateDialog.Ask(this, result.Info, _store))
+                    (Application.Current.MainWindow as MainWindow)?.QuitForUpdate();
             }
             else if (result.Status == UpdateStatus.Failed || result.Status == UpdateStatus.NoFeed)
             {

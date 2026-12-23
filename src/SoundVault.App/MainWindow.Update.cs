@@ -1,12 +1,49 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using SoundVault.App.Dialogs;
+using SoundVault.App.Services;
 
 namespace SoundVault.App;
 
-/// <summary>自测（SV_UPDATE_TEST=1）：用本地 JSON 覆盖三种情况（有新版 / 已最新 / 地址错）。</summary>
+/// <summary>啟動時檢查更新；自测（SV_UPDATE_TEST=1）：用本地 JSON 覆盖三种情况（有新版 / 已最新 / 地址错）。</summary>
 public partial class MainWindow
 {
+    /// <summary>啟動後在背景檢查新版本；連不上、已是最新或使用者略過的版本都不打擾。</summary>
+    private async Task CheckUpdateOnStartAsync()
+    {
+        if (BackgroundMode) return;
+        try
+        {
+            _ = Task.Run(UpdateInstaller.CleanUp);
+            if (!_store.CheckUpdateOnStart) return;
+
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var result = await UpdateChecker.CheckAsync(UpdateChecker.ResolveFeed(_store.UpdateFeedUrl));
+            Log.Info("更新", $"啟動檢查 {result.Status}：{result.Message}");
+            if (result.Status != UpdateStatus.Newer || result.Info is not { } info) return;
+            if (UpdateChecker.SameVersion(info.Version, _store.SkippedUpdateVersion)) return;
+
+            // 主視窗收在系統匣，或正開著其他對話框時，等使用者回到主視窗再問
+            while (!IsVisible || WindowState == WindowState.Minimized
+                   || Application.Current.Windows.OfType<Window>().Any(w => w.Owner == this && w.IsVisible))
+            {
+                await Task.Delay(1000);
+                if (_quitting || _loadsClosed) return;
+            }
+            if (_quitting || _loadsClosed) return;
+
+            if (UpdateDialog.Ask(this, info, _store)) QuitForUpdate();
+        }
+        catch (Exception ex) { Log.Warn("更新", "啟動檢查更新異常", ex); }
+    }
+
+    /// <summary>安裝程式已啟動：真正結束程式（不縮到系統匣），讓它能替換檔案。</summary>
+    internal void QuitForUpdate() => QuitApp();
+
     internal void RunUpdateProbe()
     {
         if (Environment.GetEnvironmentVariable("SV_UPDATE_TEST") != "1") return;

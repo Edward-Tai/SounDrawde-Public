@@ -878,8 +878,9 @@
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="检查更新" Style="{StaticResource CardTitle}"/>
-                                    <TextBlock Text="点一下就行——程序自带更新源，查完会告诉你有没有新版本；有新版本会给出更新内容和下载页。"
+                                    <TextBlock Text="有新版本时会显示更新内容，并询问要不要立即更新。检查时只会连到 GitHub 读取版本资讯。"
                                                Style="{StaticResource Hint}"/>
+                                    <CheckBox x:Name="UpdateOnStartBox" Content="启动时检查更新" Style="{StaticResource Check}"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <Border x:Name="CheckUpdateBtn" Style="{StaticResource Btn}"
                                                 MouseLeftButtonDown="CheckUpdate_Click">

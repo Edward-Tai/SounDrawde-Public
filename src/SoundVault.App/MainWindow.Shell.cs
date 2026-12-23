@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         base.OnContentRendered(e);
         InitShell();
+        _ = CheckUpdateOnStartAsync();
     }
 
     /// <summary>

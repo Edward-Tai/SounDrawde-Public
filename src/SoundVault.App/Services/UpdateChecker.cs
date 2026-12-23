@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -26,7 +29,7 @@ public sealed record UpdateInfo(string Version, string Notes, string Url, string
 public sealed record UpdateResult(UpdateStatus Status, string Message, UpdateInfo? Info);
 
 /// <summary>
-/// 需求 4.7：检查更新（**只检查、只给下载页链接**，不在应用里静默安装）。
+/// 需求 4.7：检查更新、下载安装包并核对 SHA-256；安装由安装程式进行，见 UpdateDialog。
 /// 更新源是一个 JSON：
 ///   { "version": "1.0.5", "notes": "修了什么", "url": "https://…下载页", "sha256": "可选" }
 /// 也可以填本地文件路径（便于离线自测）。
@@ -158,7 +161,71 @@ public static class UpdateChecker
             : new UpdateResult(UpdateStatus.UpToDate, $"已是最新版本（{CurrentVersion}）", info);
     }
 
-    /// <summary>GitHub 第一个资产的下载直链（自家 update.json 没有则为空）。</summary>
+    /// <summary>Release 的安裝檔：優先取「…-Setup.exe」，沒有就用第一個附件。</summary>
+    private static JsonElement? PickAsset(JsonElement root)
+    {
+        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        var list = assets.EnumerateArray().ToList();
+        if (list.Count == 0) return null;
+        int i = list.FindIndex(a => Get(a, "name").EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase));
+        return list[Math.Max(i, 0)];
+    }
+
+    /// <summary>能不能由程式下載並安裝：要有安全連線的安裝檔，而且有 SHA-256 可以核對。</summary>
+    public static bool CanInstall(UpdateInfo info) =>
+        Uri.TryCreate(info.AssetUrl, UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback))
+        && info.AssetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+        && Regex.IsMatch(info.Sha256, "^[0-9a-fA-F]{64}$");
+
+    public static bool SameVersion(string a, string b) => Compare(Normalize(a), Normalize(b)) == 0;
+
+    private static readonly Regex Heading = new(@"^(#{1,6})\s+(.+?)\s*#*$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// 從 Release 說明取出「更新內容」段落（到下一個同級或更高級標題為止），並轉成純文字；沒有這段就用全文。
+    /// </summary>
+    public static string ReleaseNotes(string markdown)
+    {
+        var lines = (markdown ?? "").Replace("\r\n", "\n").Split('\n');
+        var part = new List<string>();
+        int level = 0;
+        bool fence = false;
+
+        foreach (var line in lines)
+        {
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) fence = !fence;
+            var m = fence ? Match.Empty : Heading.Match(line);
+            if (level == 0)
+            {
+                if (m.Success && Regex.IsMatch(m.Groups[2].Value, "更新[內内]容|what.?s new|changelog|changes", RegexOptions.IgnoreCase))
+                    level = m.Groups[1].Length;
+                continue;
+            }
+            if (m.Success && m.Groups[1].Length <= level) break;
+            part.Add(line);
+        }
+
+        string text = PlainText(part);
+        return text.Length > 0 ? text : PlainText(lines);
+    }
+
+    private static string PlainText(IEnumerable<string> lines)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var raw in lines)
+        {
+            if (raw.TrimStart().StartsWith("```", StringComparison.Ordinal)) continue;
+            string s = Heading.Replace(raw.TrimEnd(), "$2");
+            s = Regex.Replace(s, @"^(\s*)[-*+]\s+", "$1• ");
+            s = Regex.Replace(s, @"!?\[([^\]]*)\]\([^)]*\)", "$1");
+            s = s.Replace("**", "").Replace("`", "");
+            sb.Append(s).Append('\n');
+        }
+        return Regex.Replace(sb.ToString(), "\n{3,}", "\n\n").Trim();
+    }
+
+    /// <summary>GitHub 安裝檔附件的下載直鏈（自家 update.json 沒有則為空）。</summary>
     private static string AssetUrlOf(JsonElement root) => AssetField(root, "browser_download_url");
 
     private static string AssetNameOf(JsonElement root) => AssetField(root, "name");
@@ -167,9 +234,7 @@ public static class UpdateChecker
     {
         try
         {
-            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return 0;
-            foreach (var a in assets.EnumerateArray())
-                if (a.TryGetProperty("size", out var s) && s.TryGetInt64(out var n)) return n;
+            if (PickAsset(root) is { } a && a.TryGetProperty("size", out var s) && s.TryGetInt64(out var n)) return n;
         }
         catch { }
         return 0;
@@ -179,10 +244,7 @@ public static class UpdateChecker
     {
         try
         {
-            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return "";
-            foreach (var a in assets.EnumerateArray())
-                if (a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String)
-                    return (v.GetString() ?? "").Trim();
+            if (PickAsset(root) is { } a) return Get(a, name);
         }
         catch { }
         return "";
@@ -227,18 +289,15 @@ public static class UpdateChecker
         var hash = await sha.ComputeHashAsync(fs, ct);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
-    /// <summary>GitHub 的 assets[0].digest 形如 "sha256:xxxx"，取出来备用。</summary>
+    /// <summary>GitHub 的 asset.digest 形如 "sha256:xxxx"，取出来备用。</summary>
     private static string AssetDigest(JsonElement root)
     {
         try
         {
-            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return "";
-            foreach (var a in assets.EnumerateArray())
+            if (PickAsset(root) is { } a)
             {
-                if (!a.TryGetProperty("digest", out var d) || d.ValueKind != JsonValueKind.String) continue;
-                string s = (d.GetString() ?? "").Trim();
-                int colon = s.IndexOf(':' );
-                return colon >= 0 ? s.Substring(colon + 1) : s;
+                string s = Get(a, "digest");
+                return s.Substring(s.IndexOf(':') + 1);
             }
         }
         catch { }

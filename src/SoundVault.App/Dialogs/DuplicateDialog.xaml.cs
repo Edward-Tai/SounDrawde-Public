@@ -121,6 +121,7 @@ public partial class DuplicateDialog : Window
     private readonly ObservableCollection<GroupVm> _groups = new();
     private CancellationTokenSource? _cts;
     private bool _scanning;
+    private bool _bulkChecking;
     private bool _acousticMode;
     private double _threshold = 0.97;
 
@@ -423,27 +424,41 @@ public partial class DuplicateDialog : Window
     private void SmartSelect_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        foreach (var g in _groups)
+        BulkCheck(() =>
         {
-            var entries = g.Rows.Select(r => r.Entry).ToList();
-            int keep = DuplicateFinder.PickBestKeepIndex(entries);
-            for (int i = 0; i < g.Rows.Count; i++)
-                g.Rows[i].IsChecked = i != keep;
-        }
-        UpdateDeleteButton();
+            foreach (var g in _groups)
+            {
+                var entries = g.Rows.Select(r => r.Entry).ToList();
+                int keep = DuplicateFinder.PickBestKeepIndex(entries);
+                for (int i = 0; i < g.Rows.Count; i++)
+                    g.Rows[i].IsChecked = i != keep;
+            }
+        });
     }
 
     private void ClearSelect_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        foreach (var g in _groups)
-            foreach (var r in g.Rows)
-                r.IsChecked = false;
+        BulkCheck(() =>
+        {
+            foreach (var g in _groups)
+                foreach (var r in g.Rows)
+                    r.IsChecked = false;
+        });
+    }
+
+    /// <summary>批次勾選期間不逐筆重算刪除按鈕（每次都要掃完全部清單），結束後只算一次。</summary>
+    private void BulkCheck(Action apply)
+    {
+        _bulkChecking = true;
+        try { apply(); }
+        finally { _bulkChecking = false; }
         UpdateDeleteButton();
     }
 
     private void UpdateDeleteButton()
     {
+        if (_bulkChecking) return;
         int count = 0;
         long bytes = 0;
         foreach (var g in _groups)

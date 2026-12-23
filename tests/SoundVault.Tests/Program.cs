@@ -1728,6 +1728,34 @@ Console.WriteLine("Batch4C_Acoustic");
     }
 }
 
+// ── 更新通知：Release 說明、附件挑選、可否安裝 ──────────────────
+Console.WriteLine("UpdateNotice");
+{
+    string md = "簡介\r\n\r\n## 更新內容\r\n\r\n- **新增** `A`\r\n- 修正 [B](https://x/y)\r\n\r\n### 其他\r\n- C\r\n\r\n## 安裝\r\n1. 下載";
+    Eq("更新內容：只取該段並轉純文字", "• 新增 A\n• 修正 B\n\n其他\n• C", UpdateChecker.ReleaseNotes(md));
+    Eq("更新內容：沒有該段時用全文", "標題\n\n內文", UpdateChecker.ReleaseNotes("# 標題\n\n內文"));
+    Eq("更新內容：空白", "", UpdateChecker.ReleaseNotes(""));
+    Check("略過版本：v1.1 與 1.1.0 視為相同", UpdateChecker.SameVersion("v1.1", "1.1.0") && !UpdateChecker.SameVersion("1.1", "") );
+
+    string feed = Path.Combine(Path.GetTempPath(), "sv-feed-" + Guid.NewGuid().ToString("N") + ".json");
+    try
+    {
+        string sha = new string('a', 64);
+        File.WriteAllText(feed, "{\"tag_name\":\"v99.0\",\"body\":\"x\",\"html_url\":\"https://h\",\"assets\":["
+            + "{\"name\":\"notes.txt\",\"size\":1,\"digest\":\"sha256:bb\",\"browser_download_url\":\"https://h/n\"},"
+            + "{\"name\":\"SounDrawde-99.0-Setup.exe\",\"size\":7,\"digest\":\"sha256:" + sha + "\",\"browser_download_url\":\"https://h/s\"}]}");
+        var r = UpdateChecker.CheckAsync(feed).GetAwaiter().GetResult();
+        Check("更新源：挑安裝檔附件而不是第一個", r.Status == UpdateStatus.Newer && r.Info!.AssetUrl == "https://h/s"
+            && r.Info.AssetSize == 7 && r.Info.Sha256 == sha && UpdateChecker.CanInstall(r.Info));
+        Check("沒有 SHA-256、非 https 或不是 exe 時不自動安裝",
+            !UpdateChecker.CanInstall(r.Info! with { Sha256 = "" })
+            && !UpdateChecker.CanInstall(r.Info with { AssetUrl = "http://h/s" })
+            && !UpdateChecker.CanInstall(r.Info with { AssetName = "a.zip" }));
+    }
+    finally { File.Delete(feed); }
+    Check("更新設定：預設啟動時檢查", new Store().CheckUpdateOnStart && new Store().SkippedUpdateVersion == "");
+}
+
 // ── 第 4D 批：重複音檔排查 DuplicateFinder / IndexDb ──────────────────
 Console.WriteLine("Batch4D_Duplicates");
 {
