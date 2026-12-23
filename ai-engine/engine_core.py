@@ -28,21 +28,97 @@ import torch
 HERE = Path(__file__).parent
 CONFIG_PATH = HERE / "config.json"
 
-LIB_ROOT = r"D:\SoundLibrary"
 INDEX_DIR = "index_full"
 CLAP2_MODEL = "hf-hub:laion/clap2-large-audioxl-s1B"
 PORT = 17860
 
-if CONFIG_PATH.exists():
-    _cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
-    if _cfg.get("lib_root"):
-        LIB_ROOT = os.path.normpath(_cfg["lib_root"])
+# 引擎資料夾自己有 config.json（開發機）就照它執行；沒有才用音匣產生的設定（SV_AI_CONFIG）。
+APP_CONFIG = os.environ.get("SV_AI_CONFIG", "").strip()
+APP_MODE = not CONFIG_PATH.exists() and bool(APP_CONFIG)
+_ACTIVE_CONFIG = Path(APP_CONFIG) if APP_MODE else CONFIG_PATH
+# 音匣安裝的 AI 把 GLAP（safetensors 版）與 SONAR 斷詞檔放在自己的模型資料夾；沒設定時用套件預設的下載位置。
+GLAP_DIR = os.environ.get("SV_GLAP_DIR", "").strip()
+GLAP_FILES = ("model.safetensors", "sentencepiece.source.256000.model")
+
+# 音效庫清單 [(索引路徑前綴, 根目錄)]。
+# 單庫設定（lib_root）前綴為空字串，索引路徑就是相對路徑；音匣管理的多庫則是「@庫名\\相對路徑」，
+# 磁碟機代號或位置改變時只要庫名相同，索引就能沿用。
+LIBRARIES: list[tuple[str, str]] = []
+
+
+def reload_libraries() -> None:
+    """重讀設定檔裡的音效庫（音匣增減音效庫後不必重啟引擎）。"""
+    cfg = json.loads(_ACTIVE_CONFIG.read_text(encoding="utf-8-sig")) if _ACTIVE_CONFIG.exists() else {}
+    libs: list[tuple[str, str]] = []
+    if cfg.get("lib_root"):
+        libs.append(("", os.path.normpath(cfg["lib_root"])))
+    elif APP_MODE:
+        for lib in cfg.get("libraries") or []:
+            libs.append((f"@{lib['key']}\\", os.path.normpath(lib["path"])))
+    LIBRARIES[:] = libs
+
+
+def prefix_of(rel_path: str) -> str | None:
+    """索引路徑屬於哪個音效庫（回傳前綴）；已從音匣移除的庫回傳 None。"""
+    for prefix, _ in LIBRARIES:
+        if rel_path.startswith(prefix):
+            return prefix
+    return None
+
+
+def strip_prefix(rel_path: str) -> str:
+    """去掉「@庫名\\」：關鍵字與人聲判斷只看庫內路徑，庫名不影響搜尋結果。"""
+    if APP_MODE and rel_path.startswith("@"):
+        return rel_path.partition("\\")[2]
+    return rel_path
+
+
+def to_full_path(rel_path: str) -> str:
+    for prefix, root in LIBRARIES:
+        if rel_path.startswith(prefix):
+            return os.path.normpath(os.path.join(root, rel_path[len(prefix):]))
+    return ""
+
+
+def to_rel_path(path: str) -> str | None:
+    """完整路徑 → 索引路徑；音效庫互相包含時取最內層。不在任何音效庫內回傳 None。"""
+    norm_p = os.path.normpath(path)
+    low = norm_p.lower()
+    best: tuple[int, str] | None = None
+    for prefix, root in LIBRARIES:
+        base = root.rstrip("\\/") + os.sep
+        if low.startswith(base.lower()) and (best is None or len(base) > best[0]):
+            best = (len(base), prefix)
+    if best is not None:
+        return best[1] + norm_p[best[0]:]
+    return None if os.path.isabs(path) else norm_p
+
+
+def missing_models() -> list[str]:
+    """音匣管理模式下檢查模型檔是否已下載，避免載入時無預警下載數 GB。"""
+    missing = []
+    try:
+        from huggingface_hub.constants import HF_HUB_CACHE
+        snap = Path(HF_HUB_CACHE) / ("models--" + CLAP2_MODEL.removeprefix("hf-hub:").replace("/", "--")) / "snapshots"
+        if not any(snap.glob("*/*.safetensors")):
+            missing.append("CLAP2-Large")
+    except Exception:
+        missing.append("CLAP2-Large")
+    glap = [Path(GLAP_DIR) / n for n in GLAP_FILES] if GLAP_DIR else [Path(torch.hub.get_dir()) / "checkpoints" / "glap_checkpoint.pt"]
+    if not all(p.exists() for p in glap):
+        missing.append("GLAP")
+    return missing
+
+
+if _ACTIVE_CONFIG.exists():
+    _cfg = json.loads(_ACTIVE_CONFIG.read_text(encoding="utf-8-sig"))
     if _cfg.get("index_dir"):
         INDEX_DIR = str(_cfg["index_dir"])
     if _cfg.get("clap2_model"):
         CLAP2_MODEL = str(_cfg["clap2_model"])
     if _cfg.get("port"):
         PORT = int(_cfg["port"])
+    reload_libraries()
 
 AUDIO_EXTS = {".wav", ".mp3", ".ogg", ".aif", ".aiff", ".flac", ".wma", ".m4a", ".opus"}
 ALL_MODELS = ("clap2", "glap", "dasheng")
@@ -51,6 +127,8 @@ ALL_MODELS = ("clap2", "glap", "dasheng")
 SCAN_SECONDS = 90.0
 MAX_SECONDS = 5.0
 MIN_ACTIVE_SECONDS = 1.5
+MIN_AUDIO_SECONDS = 0.01     # 短於此長度不分析；按鈕音、鼓點常只有 20~50 毫秒，不可設太高
+SILENT_PEAK = 1e-4           # 峰值低於此值（-80 dB）視為無聲
 MAX_CLIPS_PER_FILE = 10
 SILENCE_GAP_SEC = 0.28
 
@@ -161,10 +239,10 @@ def _segment_and_crop_clips(
     max_clips: int,
 ) -> list[dict]:
     total_samples = len(x)
-    if total_samples < int(sr * 0.05):
+    if total_samples < int(sr * MIN_AUDIO_SECONDS):
         return []
     global_peak = float(np.abs(x).max())
-    if global_peak < 1e-4:
+    if global_peak < SILENT_PEAK:
         return []
 
     total_dur = total_samples / sr
@@ -291,7 +369,7 @@ def load_audio_clips_multi_sr(
         s_idx = max(0, int(start_offset * base_sr))
         e_idx = int(end_offset * base_sr) if end_offset else len(raw)
         raw = raw[s_idx:e_idx]
-        if raw.size < int(base_sr * 0.05):
+        if raw.size < int(base_sr * MIN_AUDIO_SECONDS):
             return []
 
     base_clips = _segment_and_crop_clips(raw, base_sr, max_sec, max_clips)
@@ -320,6 +398,17 @@ def load_audio_clips_multi_sr(
     return results
 
 
+def explain_no_clips(path: str) -> str:
+    """說明音檔為何抽不出片段，供錯誤紀錄使用（只在失敗時呼叫，會重讀一次檔案）。"""
+    sr = 48000
+    raw = _read_raw_audio(path, sr, SCAN_SECONDS)
+    if raw is None or raw.size == 0:
+        return "無法解碼"
+    if raw.size < int(sr * MIN_AUDIO_SECONDS):
+        return f"太短（{raw.size / sr * 1000:.0f} 毫秒）"
+    return "無聲"
+
+
 def load_audio_region_multi_sr(
     path: str,
     start_sec: float | None = None,
@@ -330,12 +419,12 @@ def load_audio_region_multi_sr(
     base_sr = max(srs)
     scan_sec = min(end_sec + 0.1, 180.0) if (end_sec is not None and end_sec > 0) else 30.0
     raw = _read_raw_audio(path, base_sr, scan_sec)
-    if raw is None or raw.size < int(base_sr * 0.04):
+    if raw is None or raw.size < int(base_sr * MIN_AUDIO_SECONDS):
         return None
     s_i = max(0, int((start_sec or 0.0) * base_sr))
     e_i = min(len(raw), int(end_sec * base_sr)) if (end_sec is not None and end_sec > 0) else len(raw)
     seg = raw[s_i:e_i]
-    if seg.size < int(base_sr * 0.04):
+    if seg.size < int(base_sr * MIN_AUDIO_SECONDS):
         return None
     max_len = int(base_sr * 25.0)
     if len(seg) > max_len:
@@ -809,6 +898,26 @@ def _patch_glap_sonar_device():
             print(f"[警告] GLAP 文字編碼器裝置修補失敗：{e}", flush=True)
 
 
+def _load_glap_from_dir(folder: Path):
+    """載入作者發布在 Hugging Face 的 safetensors 版：權重與原始 glap_checkpoint.pt 逐位元相同，只有名稱少一層 model。"""
+    from dasheng.pretrained.pretrained import Dasheng
+    from glap_model.models import GLAP, GLAPInference
+    from glap_model.models.audioencoders import dasheng_audioencoder
+    from glap_model.models.textencoders import sonar_standalone
+    from safetensors.torch import load_file
+    from sentencepiece import SentencePieceProcessor
+
+    # sentencepiece 在 Windows 打不開含中文等非英文字元的路徑，改由 Python 讀進記憶體再交給它
+    SentencePieceProcessor.load = lambda self, path: self.LoadFromSerializedProto(Path(path).read_bytes())
+    # 套件會先下載 341 MB 的 dasheng_base.pt，接著又被下面的 GLAP 權重全部覆蓋；只建立同樣的結構就好，不連網
+    dasheng_audioencoder.dasheng_base = lambda **kw: Dasheng(**{"embed_dim": 768, "depth": 12, "num_heads": 12, **kw})
+    sonar_standalone.DEFAULT_CACHE_DIR = folder
+    impl = GLAP(audio_encoder_args={})
+    impl.load_state_dict({re.sub(r"^(audio|text)_encoder\.", r"\g<0>model.", k): v
+                          for k, v in load_file(folder / GLAP_FILES[0]).items()}, strict=True)
+    return GLAPInference(impl, config=None)
+
+
 class GlapModel:
     """小米 GLAP (16kHz, 1024維) + 共享原生 Dasheng (16kHz, 768維純聲學骨幹)。"""
     name = "glap"
@@ -819,12 +928,15 @@ class GlapModel:
         limit_gpu_memory()
         self.device = device
         _patch_glap_sonar_device()
-        _orig = pathlib.PosixPath
-        pathlib.PosixPath = pathlib.WindowsPath
-        try:
-            model = glap_inference().eval()
-        finally:
-            pathlib.PosixPath = _orig
+        if GLAP_DIR:
+            model = _load_glap_from_dir(Path(GLAP_DIR)).eval()
+        else:
+            _orig = pathlib.PosixPath
+            pathlib.PosixPath = pathlib.WindowsPath
+            try:
+                model = glap_inference().eval()
+            finally:
+                pathlib.PosixPath = _orig
         if half_text and device != "cpu":
             model.model_impl.text_encoder.half()
             model.model_impl.text_encoder.register_forward_hook(lambda m, i, o: o.float())

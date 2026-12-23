@@ -969,6 +969,13 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <ProgressBar x:Name="AiUpdateProgress" Grid.Row="1" Grid.ColumnSpan="2" Height="4"
+                                                 Margin="0,8,0,0" Visibility="Collapsed" BorderThickness="0"
+                                                 Foreground="{DynamicResource Accent}" Background="{DynamicResource Divider}"/>
                                     <TextBlock x:Name="AiEngineStatusText" Grid.Column="0" TextWrapping="Wrap"
                                                VerticalAlignment="Center" Margin="0,0,8,0"
                                                FontSize="{DynamicResource FontDetailSmall}"

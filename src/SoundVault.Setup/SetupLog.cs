@@ -6,6 +6,7 @@ namespace SoundVault.Setup;
 /// <summary>
 /// 安装器/卸载器的日志（独立于主程序，简单同步写）。
 /// 文件：%LocalAppData%\SoundVault\logs\setup-yyyyMMdd.log，单文件 2 MB，保留 3 个。
+/// 互動安裝時先留在記憶體，等選定版本再決定寫哪裡（UseDir）：可攜版寫進自己的 data\logs，不在系統留檔。
 /// 安装失败时用户能从这里看出卡在哪一步。
 /// </summary>
 public static class SetupLog
@@ -18,10 +19,14 @@ public static class SetupLog
     private static bool _failed;
     private static int _suffix = 1;
 
+    private static List<string>? _pending;
+    private static string? _dir;
+
     public static string Dir
     {
         get
         {
+            if (_dir is not null) return _dir;
             var custom = Environment.GetEnvironmentVariable("SV_LOG_DIR");
             if (!string.IsNullOrWhiteSpace(custom)) return custom!;
             return Path.Combine(
@@ -32,12 +37,36 @@ public static class SetupLog
 
     public static string? File_Path => _file;
 
-    public static void Start(string mode)
+    /// <summary>決定日誌位置（null = 預設位置），並把先前暫存的內容寫進去。</summary>
+    public static void UseDir(string? dir)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                _dir = dir;
+                Directory.CreateDirectory(Dir);
+                Open();
+                if (_pending is { Count: > 0 } lines) File.AppendAllLines(_file!, lines, new UTF8Encoding(false));
+                _pending = null;
+                _failed = false;
+            }
+            catch { _failed = true; }
+        }
+    }
+
+    /// <summary>要開日誌資料夾時，把還留在記憶體的內容寫出來。</summary>
+    public static void EnsureFile()
+    {
+        if (_pending is not null) UseDir(null);
+    }
+
+    public static void Start(string mode, bool deferred = false)
     {
         try
         {
-            Directory.CreateDirectory(Dir);
-            Open();
+            if (deferred) _pending = [];
+            else UseDir(null);
             Info("启动", $"{mode} 版本={typeof(SetupLog).Assembly.GetName().Version} " +
                         $"参数=[{string.Join(' ', Environment.GetCommandLineArgs().Skip(1))}]");
             Info("环境", $"Windows={Environment.OSVersion.VersionString} / {(Environment.Is64BitOperatingSystem ? "64位" : "32位")} " +
@@ -61,9 +90,10 @@ public static class SetupLog
         {
             lock (Gate)
             {
-                if (_file is null) return;
                 var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [{module}] " +
                            text.Replace("\r", " ").Replace("\n", " ⏎ ");
+                if (_pending is not null) { _pending.Add(line); return; }
+                if (_file is null) return;
                 using var fs = new FileStream(_file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 using var sw = new StreamWriter(fs, new UTF8Encoding(false));
                 sw.WriteLine(line);
@@ -101,6 +131,8 @@ public static class SetupLog
     {
         try
         {
+            lock (Gate)
+                if (_pending is not null) return string.Join(Environment.NewLine, _pending.TakeLast(lines));
             if (_file is null || !File.Exists(_file)) return "（没有日志文件）";
             using var fs = new FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var sr = new StreamReader(fs, new UTF8Encoding(false));

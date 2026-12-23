@@ -28,6 +28,7 @@ public static partial class Log
     private static volatile string _stage = "";
     private static volatile string _file = "";
     private static long _lastBeatTicks = DateTime.UtcNow.Ticks;
+    private static volatile bool _stuckReported;
 
     private static Timer? _watchdog;
 
@@ -35,7 +36,7 @@ public static partial class Log
     public static void StartWatchdog()
     {
         _watchdog?.Dispose();
-        _watchdog = new Timer(_ => CheckStuck(), null, 5000, 5000);
+        _watchdog = new Timer(_ => CheckStuck(DateTime.UtcNow), null, 5000, 5000);
     }
 
     public static void StopWatchdog()
@@ -50,20 +51,27 @@ public static partial class Log
         _stage = $"{area}/{stage}";
         _file = file;
         Interlocked.Exchange(ref _lastBeatTicks, DateTime.UtcNow.Ticks);
+        _stuckReported = false;
     }
 
-    private static void CheckStuck()
+    /// <summary>整批工作結束（完成、取消、出錯都要呼叫），否則閒置會被當成卡住。</summary>
+    public static void EndBeat() => _file = "";
+
+    /// <summary>檢查是否卡住；同一次卡住只記一筆，有新進度後才會再記。回傳這次有沒有記錄。</summary>
+    public static bool CheckStuck(DateTime nowUtc)
     {
         try
         {
-            var idle = TimeSpan.FromTicks(DateTime.UtcNow.Ticks - Interlocked.Read(ref _lastBeatTicks));
-            if (idle.TotalSeconds < 15) return;
-            if (string.IsNullOrEmpty(_file)) return;      // 没在干活
+            var idle = TimeSpan.FromTicks(nowUtc.Ticks - Interlocked.Read(ref _lastBeatTicks));
+            if (idle.TotalSeconds < 15 || _stuckReported) return false;
+            string file = _file;
+            if (string.IsNullOrEmpty(file)) return false;      // 没在干活
 
-            DumpBlackBox($"看门狗：{_stage} 已经 {idle.TotalSeconds:0} 秒没有新进度，最后处理的是 {Path.GetFileName(_file)}");
-            Interlocked.Exchange(ref _lastBeatTicks, DateTime.UtcNow.Ticks);
+            _stuckReported = true;
+            DumpBlackBox($"看门狗：{_stage} 已经 {idle.TotalSeconds:0} 秒没有新进度，最后处理的是 {Path.GetFileName(file)}");
+            return true;
         }
-        catch { }
+        catch { return false; }
     }
 
     // ── 详细行：只进内存 ────────────────────────────────────

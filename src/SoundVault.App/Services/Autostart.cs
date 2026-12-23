@@ -28,6 +28,9 @@ public static class Autostart
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
             if (key is null) return;
 
+            // 可攜版與標準版共用同一個值名：關閉時只刪指向自己的那筆，別動到標準版的設定
+            if (!enabled && AppPaths.Portable && !IsEnabled()) return;
+
             if (enabled) key.SetValue(ValueName, $"\"{ExePath()}\" --hidden", RegistryValueKind.String);
             else if (key.GetValue(ValueName) is not null) key.DeleteValue(ValueName, throwOnMissingValue: false);
         }

@@ -1,0 +1,7 @@
+<Project>
+  <!-- 編譯產物不寫入建置電腦的本機路徑（避免帶出使用者名稱） -->
+  <PropertyGroup>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

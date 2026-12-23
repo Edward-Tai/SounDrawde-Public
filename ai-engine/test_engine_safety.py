@@ -1,6 +1,9 @@
 """音匣 Python AI 引擎安全性與邊界回歸測試（免載入大模型，離線快速執行）。"""
 import io
+import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -94,6 +97,149 @@ class EngineSafetyTests(unittest.TestCase):
             idx_mod._select_retry_failed_files(failed, old_stats, cur_stats, retry_failed=True),
             failed,
         )
+
+
+class ShortAudioTests(unittest.TestCase):
+    """極短音效（按鈕音、鼓點）也要能分析，抽不出片段時要說明原因。"""
+
+    def _wav(self, ms: float, amp: float, sr: int = 44100) -> str:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = str(Path(tmp.name) / "短音.wav")
+        t = np.arange(int(sr * ms / 1000)) / sr
+        engine_core.sf.write(path, (amp * np.sin(2 * np.pi * 1000 * t)).astype(np.float32), sr, subtype="PCM_24")
+        return path
+
+    def test_short_audio_yields_one_whole_clip(self):
+        for ms in (12, 21, 46.7, 49.6, 55):
+            path = self._wav(ms, 0.8)
+            clips = engine_core.load_audio_clips_multi_sr(path, srs=(48000, 32000, 16000))
+            self.assertEqual(len(clips), 1, ms)
+            self.assertFalse(clips[0]["is_subclip"])
+            for sr, w in clips[0]["wavs"].items():
+                self.assertAlmostEqual(len(w) / sr * 1000, ms, delta=1)
+                self.assertTrue(np.isfinite(engine_core.prepare_for_embedding(w, sr)).all())
+            self.assertIsNotNone(engine_core.load_audio_region_multi_sr(path, 0.0, None))
+
+    def test_failure_reason_is_specific(self):
+        for path, reason in ((self._wav(5, 0.8), "太短（5 毫秒）"), (self._wav(500, 1e-7), "無聲"), ("Z:\\沒有這個檔.wav", "無法解碼")):
+            self.assertEqual(engine_core.load_audio_clips_multi_sr(path), [])
+            self.assertEqual(engine_core.explain_no_clips(path), reason)
+
+
+class MultiLibraryTests(unittest.TestCase):
+    """音匣管理的多音效庫：路徑對應、離線保留與移除。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.a, self.b, self.nested = root / "A", root / "B", root / "A" / "Inner"
+        for d in (self.a, self.b, self.nested):
+            d.mkdir(parents=True)
+        (self.a / "one.wav").write_bytes(b"1")
+        (self.nested / "two.wav").write_bytes(b"22")
+        (self.b / "three.wav").write_bytes(b"333")
+        self.out = root / "index"
+
+    def _use(self, *libs):
+        p = mock.patch.object(engine_core, "LIBRARIES", [(f"@{k}\\", str(d)) for k, d in libs])
+        libs_list = p.start()
+        self.addCleanup(p.stop)
+        for mod in (engine_core, idx_mod):
+            for name, val in (("LIBRARIES", libs_list), ("APP_MODE", True)):
+                q = mock.patch.object(mod, name, val)
+                q.start()
+                self.addCleanup(q.stop)
+
+    def test_path_round_trip_picks_innermost_library(self):
+        self._use(("A", self.a), ("Inner", self.nested))
+        full = str(self.nested / "two.wav")
+        self.assertEqual(engine_core.to_rel_path(full), "@Inner\\two.wav")
+        self.assertEqual(engine_core.to_full_path("@Inner\\two.wav"), full)
+        self.assertEqual(engine_core.to_full_path("@Gone\\x.wav"), "")
+        self.assertIsNone(engine_core.to_rel_path(str(self.b / "three.wav")))
+        self.assertEqual(engine_core.strip_prefix("@Inner\\sub\\two.wav"), "sub\\two.wav")
+
+    def test_scan_skips_nested_library_and_reports_offline(self):
+        self._use(("A", self.a), ("Inner", self.nested), ("X", self.a / "missing"))
+        stats, offline = idx_mod.scan_library_stats()
+        self.assertEqual(set(stats), {"@A\\one.wav", "@Inner\\two.wav"})
+        self.assertEqual(offline, ["@X\\"])
+
+    def _plan(self, purge=False):
+        """以假索引跑比對流程，回傳要計算與要移除的檔案。"""
+        for m in idx_mod.ALL_MODELS:
+            (self.out / m).mkdir(parents=True, exist_ok=True)
+            (self.out / m / "paths.json").write_text(json.dumps(["@A\\one.wav", "@B\\three.wav"]), encoding="utf-8")
+        got = {}
+
+        def fake(out_root):
+            got.update(json.loads((out_root / idx_mod.PENDING_DIR / "plan.json").read_text(encoding="utf-8")))
+
+        with mock.patch.object(idx_mod, "_execute_update_plan", fake):
+            idx_mod._run_update(self.out, purge_removed=purge)
+        return got.get("embed", []), got.get("drop", [])
+
+    def test_offline_library_keeps_its_index(self):
+        self._use(("A", self.a), ("B", self.b / "unplugged"))
+        self.assertEqual(self._plan(), (["@A\\Inner\\two.wav"], []))
+
+    def test_removed_library_dropped_only_after_consent(self):
+        self._use(("A", self.a))
+        self.assertEqual(self._plan()[1], [])
+        self.assertEqual(self._plan(purge=True)[1], ["@B\\three.wav"])
+
+    def test_failed_files_retried_once_after_rules_change(self):
+        self._use(("A", self.a), ("B", self.b))
+        self._plan()
+        idx_mod.shutil.rmtree(self.out / idx_mod.PENDING_DIR)
+        stats, _ = idx_mod.scan_library_stats()
+        idx_mod._save_stats(self.out, stats)
+        (self.out / "targets.txt").write_text("\n".join(stats), encoding="utf-8")
+        self.assertEqual(self._plan(), (["@A\\Inner\\two.wav"], []))      # 舊索引：先前失敗的檔案重試
+        plan = json.loads((self.out / idx_mod.PENDING_DIR / "plan.json").read_text(encoding="utf-8"))
+        self.assertEqual(plan["decode_rules"], idx_mod.DECODE_RULES)
+        idx_mod.shutil.rmtree(self.out / idx_mod.PENDING_DIR)
+        (self.out / idx_mod.DECODE_RULES_FILE).write_text(str(idx_mod.DECODE_RULES), encoding="utf-8")
+        self.assertEqual(self._plan(), ([], []))                            # 已用新規則試過：不再重複
+
+    def test_interrupted_commit_is_finished_on_next_run(self):
+        self._use(("A", self.a))
+        pending = self.out / idx_mod.PENDING_DIR
+        pending.mkdir(parents=True)
+        (pending / "plan.json").write_text(
+            json.dumps({"models": list(idx_mod.ALL_MODELS), "embed": ["@A\\one.wav"], "drop": [], "fresh": True}), encoding="utf-8")
+        (pending / idx_mod.STATS_FILE).write_text(json.dumps({"@A\\one.wav": [1, 1]}), encoding="utf-8")
+        for m in idx_mod.ALL_MODELS:
+            idx_mod._stage_index(self.out / m, np.ones((1, 4), np.float16), ["@A\\one.wav"])
+        (pending / idx_mod.COMMIT_FILE).write_text("", encoding="utf-8")
+        # 第一個模型只換了一個檔案就中斷
+        first = self.out / idx_mod.ALL_MODELS[0]
+        os.replace(first / "_stage" / "embeddings.npy", first / "embeddings.npy")
+
+        idx_mod._execute_update_plan(self.out)
+        for m in idx_mod.ALL_MODELS:
+            self.assertEqual(json.loads((self.out / m / "paths.json").read_text(encoding="utf-8")), ["@A\\one.wav"])
+            self.assertTrue((self.out / m / "embeddings.npy").exists())
+        self.assertFalse(pending.exists())
+        self.assertTrue((self.out / idx_mod.LIBRARIES_FILE).exists())
+
+    def test_missing_models_checks_installed_files(self):
+        hub, glap = (Path(self.tmp.name) / n for n in ("hub", "glap"))
+        snap = hub / "models--laion--clap2-large-audioxl-s1B" / "snapshots" / "rev"
+        for d in (snap, glap):
+            d.mkdir(parents=True)
+        with mock.patch("huggingface_hub.constants.HF_HUB_CACHE", str(hub)), \
+                mock.patch.object(engine_core, "CLAP2_MODEL", "hf-hub:laion/clap2-large-audioxl-s1B"), \
+                mock.patch.object(engine_core, "GLAP_DIR", str(glap)):
+            (snap / "open_clip_config.json").write_text("{}")   # 只有小檔、權重還沒下載完
+            self.assertEqual(engine_core.missing_models(), ["CLAP2-Large", "GLAP"])
+            (snap / "open_clip_model.safetensors").write_bytes(b"x")
+            (glap / "model.safetensors").write_bytes(b"x")
+            self.assertEqual(engine_core.missing_models(), ["GLAP"])   # 缺斷詞檔
+            (glap / "sentencepiece.source.256000.model").write_bytes(b"x")
+            self.assertEqual(engine_core.missing_models(), [])
 
 
 if __name__ == "__main__":

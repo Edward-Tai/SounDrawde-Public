@@ -11,7 +11,7 @@ public enum LogLevel { Debug, Info, Warn, Error }
 
 /// <summary>
 /// 结构化日志：后台队列写入，不阻塞界面。
-/// 文件：%LocalAppData%\SoundVault\logs\app-yyyyMMdd.log，单文件 5 MB，保留 5 个。
+/// 文件：%LocalAppData%\SoundVault\logs\app-yyyyMMdd.log（便携模式是 data\logs），单文件 5 MB，保留 5 个。
 /// 测试钩子：SV_LOG_DIR 改目录、SV_LOG_MAX_KB 改单文件上限。
 /// </summary>
 public static partial class Log
@@ -194,9 +194,7 @@ public static partial class Log
     {
         var custom = Environment.GetEnvironmentVariable("SV_LOG_DIR");
         if (!string.IsNullOrWhiteSpace(custom)) return custom!;
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SoundVault", "logs");
+        return AppPaths.LogDir;
     }
 
     // ── 系统信息 ───────────────────────────────────────────
@@ -268,7 +266,7 @@ public static partial class Log
             if (File.Exists(AppPaths.StorePath))
                 CopySanitizedStore(AppPaths.StorePath, Path.Combine(tmp, "store.json"));
 
-            string crash = Path.Combine(Path.GetTempPath(), "sv-crash.txt");
+            string crash = AppPaths.CrashPath;
             if (File.Exists(crash))
                 SafeCopy(crash, Path.Combine(tmp, "crash.txt"));
 

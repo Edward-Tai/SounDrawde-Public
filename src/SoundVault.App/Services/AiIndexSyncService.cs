@@ -58,6 +58,13 @@ public static class AiIndexSyncService
             : Path.GetFullPath(Path.Combine(engineDir, indexDir));
     }
 
+    /// <summary>單一音效庫與多音效庫的索引路徑寫法不同，互相覆蓋會讓搜尋結果全部找不到檔案。</summary>
+    public static bool IsSameLayout(string sourceDir, string targetDir)
+    {
+        if (!File.Exists(Path.Combine(targetDir, "file_stats.json"))) return true;
+        return File.Exists(Path.Combine(sourceDir, "libraries.json")) == File.Exists(Path.Combine(targetDir, "libraries.json"));
+    }
+
     public static string ResolveSyncIndexDir(string syncDir)
         => Path.Combine(syncDir.Trim(), "index_full");
 

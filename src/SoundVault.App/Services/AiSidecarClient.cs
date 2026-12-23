@@ -19,6 +19,8 @@ public sealed class AiUpdateStatus
     [JsonPropertyName("done")] public int Done { get; set; }
     [JsonPropertyName("total")] public int Total { get; set; }
     [JsonPropertyName("error")] public string Error { get; set; } = "";
+    /// <summary>需要使用者確認才能繼續的原因；"removed"＝大量音檔消失，同意後以 force 重跑。</summary>
+    [JsonPropertyName("confirm")] public string Confirm { get; set; } = "";
 }
 
 public sealed class AiDuplicateGroup
@@ -50,6 +52,13 @@ public sealed class AiStatus
     [JsonPropertyName("lib_root")] public string LibRoot { get; set; } = "";
     [JsonPropertyName("vram_mb")] public int? VramMb { get; set; }
     [JsonPropertyName("update_status")] public AiUpdateStatus? UpdateStatus { get; set; }
+
+    // 以下只有音匣管理的 AI（多音效庫）才會回報
+    [JsonPropertyName("managed")] public bool Managed { get; set; }
+    [JsonPropertyName("has_gpu")] public bool HasGpu { get; set; } = true;
+    [JsonPropertyName("resumable")] public bool Resumable { get; set; }
+    [JsonPropertyName("offline_libraries")] public List<string> OfflineLibraries { get; set; } = new();
+    [JsonPropertyName("removed_libraries")] public List<string> RemovedLibraries { get; set; } = new();
 }
 
 public sealed class AiQueryInfo
@@ -162,7 +171,13 @@ public sealed class AiSidecarClient : IDisposable
     private Process? _proc;
     private bool _disposed;
 
+    private readonly string? _configPath;
+    private readonly AiRuntime? _runtime;      // 音匣替使用者安裝的 Python 與模型（和 AI 設定檔同一個資料夾）
+
     public int Port { get; private set; }
+    /// <summary>AI 的音效庫與索引位置由音匣提供；引擎資料夾自帶 config.json（開發機）時為 false，一切照該檔執行。</summary>
+    public bool IsManaged => EngineDir is not null && _configPath is not null && AiEngineConfig.IsManaged(EngineDir);
+    public string? ConfigPath => _configPath;
     public string? EngineDir { get; private set; }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 
@@ -185,13 +200,26 @@ public sealed class AiSidecarClient : IDisposable
         }
     }
 
-    public AiSidecarClient(int port, string? configuredEngineDir)
+    public AiSidecarClient(int port, string? configuredEngineDir, string? configPath = null)
     {
+        _configPath = configPath;
+        _configuredEngineDir = configuredEngineDir;
+        _runtime = Path.GetDirectoryName(configPath) is { Length: > 0 } aiDir ? new AiRuntime(aiDir) : null;
         Port = port > 0 ? port : 17860;
-        EngineDir = DiscoverEngineDir(configuredEngineDir);
+        RefreshEngine();
     }
 
-    public static string? DiscoverEngineDir(string? configured)
+    private readonly string? _configuredEngineDir;
+
+    /// <summary>重新尋找引擎（AI 剛安裝完成時）。</summary>
+    public void RefreshEngine() => EngineDir = DiscoverEngineDir(_configuredEngineDir, _runtime);
+
+    private static string VenvPython(string engineDir) => Path.Combine(engineDir, ".venv", "Scripts", "python.exe");
+
+    /// <summary>引擎資料夾自帶 .venv（開發機）就用它，否則用音匣安裝的執行環境。</summary>
+    public bool UsesInstalledRuntime => EngineDir is not null && !File.Exists(VenvPython(EngineDir));
+
+    public static string? DiscoverEngineDir(string? configured, AiRuntime? runtime = null)
     {
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(configured))
@@ -200,17 +228,19 @@ public sealed class AiSidecarClient : IDisposable
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "ai-engine"));
 
         // 從執行目錄與目前工作目錄向上探索（開發期直接從 _local\dist 或 bin\Release 啟動也能找到）
-        foreach (var seed in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        // 可攜版只認自己資料夾裡的引擎，不誤用外層其他安裝
+        foreach (var seed in AppPaths.Portable ? Array.Empty<string>() : new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
         {
             var cur = new DirectoryInfo(seed);
             for (int i = 0; i < 6 && cur is not null; i++, cur = cur.Parent)
                 candidates.Add(Path.Combine(cur.FullName, "ai-engine"));
         }
 
+        bool installed = runtime is { IsUsable: true };
         foreach (var c in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (File.Exists(Path.Combine(c, "server.py"))
-                && File.Exists(Path.Combine(c, ".venv", "Scripts", "python.exe")))
+                && (File.Exists(VenvPython(c)) || (installed && AiEngineConfig.IsManaged(c))))
                 return c;
         }
         return null;
@@ -225,7 +255,9 @@ public sealed class AiSidecarClient : IDisposable
             using var resp = await _http.GetAsync($"{BaseUrl}/api/status", reqCts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
             var json = await resp.Content.ReadAsStringAsync(reqCts.Token).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<AiStatus>(json);
+            var st = JsonSerializer.Deserialize<AiStatus>(json);
+            // 同一台電腦的另一份音匣可能正用著同一個埠口，別把它的引擎當成自己的
+            return st is not null && st.Managed == IsManaged ? st : null;
         }
         catch
         {
@@ -241,12 +273,14 @@ public sealed class AiSidecarClient : IDisposable
         var existing = await GetStatusAsync(ct).ConfigureAwait(false);
         if (existing is not null) return true;
 
-        EngineDir ??= DiscoverEngineDir(null);
+        if (EngineDir is null) RefreshEngine();
         if (EngineDir is null) return false;
 
-        var pyExe = Path.Combine(EngineDir, ".venv", "Scripts", "python.exe");
+        var pyExe = UsesInstalledRuntime ? _runtime!.PythonExe : VenvPython(EngineDir);
         var serverPy = Path.Combine(EngineDir, "server.py");
         if (!File.Exists(pyExe) || !File.Exists(serverPy)) return false;
+
+        if (IsManaged && !IsProcessAlive && !IsPortFree(Port)) Port = FindFreePort();
 
         lock (_procLock)
         {
@@ -266,6 +300,8 @@ public sealed class AiSidecarClient : IDisposable
                 StandardOutputEncoding = Encoding.UTF8
             };
             psi.Environment["PYTHONUTF8"] = "1";
+            if (IsManaged) psi.Environment["SV_AI_CONFIG"] = _configPath;
+            if (UsesInstalledRuntime) _runtime!.ApplyEnvironment(psi.Environment, _runtime.ReadMarker()?.ForceCpu == true);
 
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.ErrorDataReceived += (_, e) =>
@@ -288,8 +324,9 @@ public sealed class AiSidecarClient : IDisposable
             _proc = proc;
         }
 
-        // 等 Flask 開始回應 /api/status（放寬至 18s，避免冷載入 torch_cuda.dll 誤判失敗）
-        for (int i = 0; i < 60 && !ct.IsCancellationRequested; i++)
+        // 等 Flask 開始回應 /api/status（放寬至 18s，避免冷載入 torch_cuda.dll 誤判失敗；
+        // 別人的電腦硬碟可能較慢、防毒會逐檔掃描，給 90s，行程提早結束時會直接離開）
+        for (int i = 0; i < (UsesInstalledRuntime ? 300 : 60) && !ct.IsCancellationRequested; i++)
         {
             var st = await GetStatusAsync(ct).ConfigureAwait(false);
             if (st is not null) return true;
@@ -303,9 +340,31 @@ public sealed class AiSidecarClient : IDisposable
         return await GetStatusAsync(ct).ConfigureAwait(false) is not null;
     }
 
-    public async Task StopAsync()
+    private static bool IsPortFree(int port)
     {
         try
+        {
+            var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+            l.Start();
+            l.Stop();
+            return true;
+        }
+        catch (System.Net.Sockets.SocketException) { return false; }
+    }
+
+    private static int FindFreePort()
+    {
+        var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    public async Task StopAsync()
+    {
+        // 管理模式只關自己啟動的引擎，不對同埠口的其他引擎送關閉要求
+        if (!IsManaged || IsProcessAlive) try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1200));
             using var content = new StringContent("{}", Encoding.UTF8, "application/json");
@@ -437,9 +496,18 @@ public sealed class AiSidecarClient : IDisposable
         }
     }
 
-    public async Task<(bool Started, string Message)> StartUpdateAsync(CancellationToken ct = default)
+    /// <summary>停止進行中的建立／更新索引；已算好的批次保留，下次接續。</summary>
+    public async Task StopUpdateAsync(CancellationToken ct = default)
     {
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+        using var resp = await _http.PostAsync($"{BaseUrl}/api/update/stop", content, ct).ConfigureAwait(false);
+    }
+
+    /// <param name="force">同意移除大量已消失音檔的索引。</param>
+    /// <param name="purgeRemoved">一併清除已移出音匣的音效庫索引。</param>
+    public async Task<(bool Started, string Message)> StartUpdateAsync(bool force = false, bool purgeRemoved = false, CancellationToken ct = default)
+    {
+        using var content = new StringContent(JsonSerializer.Serialize(new { force, purge_removed = purgeRemoved }), Encoding.UTF8, "application/json");
         using var resp = await _http.PostAsync($"{BaseUrl}/api/update/start", content, ct).ConfigureAwait(false);
         var json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         try

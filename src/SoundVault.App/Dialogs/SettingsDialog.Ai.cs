@@ -15,6 +15,9 @@ namespace SoundVault.App.Dialogs;
 public partial class SettingsDialog
 {
     private bool _aiPageInit;
+    private System.Windows.Threading.DispatcherTimer? _aiStateTimer;
+    private bool _aiStateRefreshing;
+    private bool _aiUpdating;
 
     private void LoadAiPage()
     {
@@ -45,6 +48,12 @@ public partial class SettingsDialog
                 RefreshLlmModels(current.ExampleModels.ToList(), _store.LlmModel);
                 LlmKeyBox.Password = _store.LlmApiKey;
 
+                // 建立索引要跑很久，停在這一頁時持續更新進度
+                _aiStateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _aiStateTimer.Tick += async (_, _) => { if (PageAi.IsVisible) await RefreshAiEngineStateAsync(); };
+                _aiStateTimer.Start();
+                Closed += (_, _) => _aiStateTimer.Stop();
+
                 _aiPageInit = true;
             }
 
@@ -59,15 +68,20 @@ public partial class SettingsDialog
 
     private async System.Threading.Tasks.Task RefreshAiEngineStateAsync()
     {
-        if (AiEngineStatusText is null) return;
+        if (AiEngineStatusText is null || _aiStateRefreshing) return;
+        _aiStateRefreshing = true;
 
         var ownerClient = (Owner as MainWindow)?.AiClient;
-        var client = ownerClient ?? new AiSidecarClient(_store.AiPort, _store.AiEngineDir);
+        var client = ownerClient ?? new AiSidecarClient(_store.AiPort, _store.AiEngineDir, AiEngineConfig.ConfigPathIn(AppPaths.DataDir));
         try
         {
+            _aiUpdating = false;
+            AiUpdateProgress.Visibility = Visibility.Collapsed;
+            AiUpdateIndexBtn.Content = Lang.T("立即增量更新索引");
+            if (ShowAiInstallState()) return;
             if (!client.HasEngine)
             {
-                AiEngineStatusText.Text = Lang.T("未侦测到 ai-engine 目录，请确认 Python 环境与索引路径。");
+                AiEngineStatusText.Text = Lang.T("这台电脑尚未安装 AI，仍可使用一般关键字搜索。");
                 AiUpdateIndexBtn.IsEnabled = false;
                 return;
             }
@@ -80,34 +94,111 @@ public partial class SettingsDialog
                 return;
             }
 
+            if (st.State == "updating")
+            {
+                _aiUpdating = true;
+                var up = st.UpdateStatus;
+                AiEngineStatusText.Text = string.IsNullOrWhiteSpace(up?.Message) ? st.Message : up.Message;
+                AiUpdateProgress.Visibility = Visibility.Visible;
+                AiUpdateProgress.IsIndeterminate = up is not { State: "running", Total: > 0 };
+                AiUpdateProgress.Maximum = Math.Max(1, up?.Total ?? 1);
+                AiUpdateProgress.Value = up?.Done ?? 0;
+                AiUpdateIndexBtn.Content = Lang.T("停止");
+                AiUpdateIndexBtn.IsEnabled = true;
+                return;
+            }
+
+            if (st.Managed && st.State != "ready")
+            {
+                string text = st.Message;
+                if (st.State == "no_index")
+                {
+                    text = Lang.T(st.Resumable
+                        ? "AI 索引还没建立完成，可以从上次停下的地方继续。"
+                        : "尚未建立 AI 索引。会分析音匣里的所有音效库，可以随时停止、下次继续。");
+                    AiUpdateIndexBtn.Content = Lang.T(st.Resumable ? "继续建立索引" : "建立 AI 索引");
+                }
+                AiEngineStatusText.Text = text + OfflineNote(st) + InstallNote();
+                AiUpdateIndexBtn.IsEnabled = MainWindow.CanUpdateAiIndex(st);
+                return;
+            }
+
             string models = st.Models.Count > 0 ? string.Join(" + ", st.Models) : "无";
             string vram = st.VramMb.HasValue ? $" · VRAM {st.VramMb} MB" : "";
-            AiEngineStatusText.Text = $"{st.Message} · {models}{vram}\n索引：{st.IndexDir}";
+            AiEngineStatusText.Text = $"{st.Message} · {models}{vram}\n索引：{st.IndexDir}{OfflineNote(st)}";
             AiUpdateIndexBtn.IsEnabled = st.State == "ready";
         }
         finally
         {
+            _aiStateRefreshing = false;
             if (ownerClient is null) client.DisposeClientOnly();
         }
     }
 
+    /// <summary>AI 還沒裝好（或正在安裝）時顯示安裝狀態；已裝好回傳 false，照常顯示引擎狀態。</summary>
+    private bool ShowAiInstallState()
+    {
+        if (Owner is not MainWindow { AiNeedsInstall: true, AiInstaller: { } installer }) return false;
+
+        AiUpdateIndexBtn.IsEnabled = true;
+        if (installer.IsRunning)
+        {
+            AiEngineStatusText.Text = Lang.T(_aiInstallStopping ? "正在停止…" : installer.Message);
+            AiUpdateProgress.Visibility = Visibility.Visible;
+            AiUpdateProgress.IsIndeterminate = installer.Progress is null;
+            AiUpdateProgress.Maximum = 1;
+            AiUpdateProgress.Value = installer.Progress ?? 0;
+            AiUpdateIndexBtn.Content = Lang.T("停止");
+            AiUpdateIndexBtn.IsEnabled = !_aiInstallStopping;
+            return true;
+        }
+
+        _aiInstallStopping = false;
+        AiUpdateIndexBtn.Content = Lang.T(installer.Resumable ? "继续安装 AI" : "下载安装 AI");
+        AiEngineStatusText.Text = installer.Error.Length > 0
+            ? Lang.T("AI 安装失败：") + installer.Error
+            : Lang.T(installer.Resumable
+                ? "AI 还没安装完成，可以从上次停下的地方继续。"
+                : "这台电脑尚未安装 AI，仍可使用一般关键字搜索。");
+        return true;
+    }
+
+    private bool _aiInstallStopping;
+
+    private string InstallNote() =>
+        Owner is MainWindow { AiInstaller.Note: { Length: > 0 } note } ? "\n" + Lang.T(note) : "";
+
+    private static string OfflineNote(AiStatus st) => (st.OfflineLibraries.Count == 0 ? "" :
+            "\n" + Lang.T("音效库未连接（保留原索引）：") + string.Join("、", st.OfflineLibraries))
+        + (st.UpdateStatus is { State: "error", Error.Length: > 0 } up && st.Managed ? "\n" + Lang.T("AI 索引更新失败：") + up.Error : "");
+
     private async void AiUpdateIndex_Click(object sender, RoutedEventArgs e)
     {
         if (Owner is not MainWindow mw) return;
+        if (mw.AiNeedsInstall)
+        {
+            if (mw.AiInstaller is { IsRunning: true } running)
+            {
+                _aiInstallStopping = true;
+                running.Cancel();
+            }
+            else
+                _ = mw.ConfirmAndInstallAiAsync(this);
+            await RefreshAiEngineStateAsync();
+            return;
+        }
         AiUpdateIndexBtn.IsEnabled = false;
-        AiEngineStatusText.Text = Lang.T("正在触发增量更新，请稍候…");
+        AiEngineStatusText.Text = Lang.T(_aiUpdating ? "正在停止…" : "正在触发增量更新，请稍候…");
         try
         {
-            await mw.TriggerAiIncrementalUpdateAsync();
+            if (_aiUpdating) await mw.StopAiUpdateAsync();
+            else await mw.TriggerAiIncrementalUpdateAsync();
             await System.Threading.Tasks.Task.Delay(600);
             await RefreshAiEngineStateAsync();
         }
         catch (Exception ex)
         {
             AiEngineStatusText.Text = Lang.T("增量更新失败：") + ex.Message;
-        }
-        finally
-        {
             AiUpdateIndexBtn.IsEnabled = true;
         }
     }

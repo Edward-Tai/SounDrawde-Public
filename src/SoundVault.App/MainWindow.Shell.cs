@@ -41,7 +41,9 @@ public partial class MainWindow
             }
 
             Lang.Set(_store.LangCode);
-            Autostart.Set(_store.AutostartEnabled);
+            // 可攜版會被帶到別台電腦：以那台電腦實際的登錄狀態為準，啟動時不主動寫登錄檔
+            if (AppPaths.Portable) _store.AutostartEnabled = Autostart.IsEnabled();
+            else Autostart.Set(_store.AutostartEnabled);
             ApplyShellSettings();
             InitSemantic();
             RegisterHotKey();

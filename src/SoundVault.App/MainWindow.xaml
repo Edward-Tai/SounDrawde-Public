@@ -2013,7 +2013,7 @@
                         </Border>
 
                         <!-- 建索引进度：只在扫描超过 0.35 秒后出现，避免一闪而过 -->
-                        <Border x:Name="ScanPill" Grid.RowSpan="2" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
+                        <Border x:Name="ScanPill" Grid.RowSpan="2" Panel.ZIndex="{x:Static svc:ZLayers.Floating}" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Center"
                                 Margin="0,8,0,0" CornerRadius="{DynamicResource R12}" Padding="8"
                                 Background="{DynamicResource OverlayBg}" BorderBrush="{DynamicResource OverlayBorder}" BorderThickness="1">
                             <Border.Effect>
@@ -2047,8 +2047,30 @@
                                                        Foreground="{DynamicResource TextSecondary}" Cursor="Hand"
                                                        MouseLeftButtonDown="ScanCancel_Click"/>
                                         </Border>
+                                        <Button x:Name="ScanCompactBtn" Style="{StaticResource IconBtn}" Content="&#xE70D;" Margin="8,0,0,0"
+                                                Click="ScanCompact_Click" ToolTip="缩小到底部"/>
                                     </StackPanel>
                                 </StackPanel>
+                        </Border>
+
+                        <!-- 上面那塊的縮小版：只留進度，點一下展開 -->
+                        <Border x:Name="ScanMini" Style="{StaticResource ClickPill}" Background="{DynamicResource OverlayBg}" BorderBrush="{DynamicResource OverlayBorder}" Grid.RowSpan="2" Panel.ZIndex="{x:Static svc:ZLayers.Floating}" Visibility="Collapsed" Height="26"
+                                VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,16"
+                                MouseLeftButtonDown="ScanMini_Click" ToolTip="点击展开进度">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ScanMiniText" Text="" Style="{StaticResource FlatText}" FontSize="{DynamicResource FontSide}"/>
+                                <Border Width="60" Height="3" CornerRadius="{DynamicResource R2}" Margin="8,0,0,0"
+                                        VerticalAlignment="Center" Background="{DynamicResource Divider}">
+                                    <Border HorizontalAlignment="Left" CornerRadius="{DynamicResource R2}" Width="60"
+                                            Background="{DynamicResource Accent}" RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="ScanMiniScale" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Border>
+                                <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="{DynamicResource FontCardMeta}" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </Border>
 
                         <!-- 空态：第一次用（没有任何库） -->

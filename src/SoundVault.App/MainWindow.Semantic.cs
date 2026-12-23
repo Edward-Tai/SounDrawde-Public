@@ -20,6 +20,8 @@ public partial class MainWindow
     private AiStatus? _aiStatus;
     private DispatcherTimer? _aiTimer;
     private bool _aiPolling;
+    private bool _aiWasUpdating;
+    private string? _aiConfigSignature;
     private int _aiNullPollCount;
     private CancellationTokenSource? _aiQueryCts;
     private bool _aiIndexSyncing;
@@ -53,7 +55,9 @@ public partial class MainWindow
     {
         try
         {
-            _aiClient = new AiSidecarClient(_store.AiPort, _store.AiEngineDir);
+            _aiClient = new AiSidecarClient(_store.AiPort, _store.AiEngineDir, AiEngineConfig.ConfigPathIn(AppPaths.DataDir));
+
+            _aiInstaller = AiInstaller.TryCreate(AppContext.BaseDirectory, Path.Combine(AppPaths.DataDir, "ai"));
 
             _aiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _aiTimer.Tick += async (_, _) => await PollAiStatusAsync();
@@ -68,10 +72,28 @@ public partial class MainWindow
                 RefreshSemanticPill();
                 if (_aiClient.HasEngine) _ = ProbeAiOnceAsync();
             }
+            StartPendingAiInstall();
         }
         catch (Exception ex)
         {
             Log.Warn("AI引擎", "初始化失敗", ex);
+        }
+    }
+
+    /// <summary>把目前的音效庫清單交給 AI 引擎（開發機的引擎自帶設定，不寫）。</summary>
+    private void SaveAiEngineConfig()
+    {
+        if (_aiClient is not { IsManaged: true }) return;
+        string signature = string.Join("|", _store.Libraries);
+        if (signature == _aiConfigSignature) return;
+        try
+        {
+            AiEngineConfig.Save(AppPaths.DataDir, _store.Libraries);
+            _aiConfigSignature = signature;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("AI引擎", "寫入 AI 設定失敗", ex);
         }
     }
 
@@ -93,15 +115,16 @@ public partial class MainWindow
 
     private async Task StartAiEngineAsync(bool silent = false)
     {
-        if (_aiClient is null) return;
+        if (_aiClient is null || _aiInstaller is { IsRunning: true }) return;
         if (!_aiClient.HasEngine)
         {
-            if (!silent) ShowToast("未找到 ai-engine 目錄或 Python 虛擬環境");
+            if (!silent) ShowToast(Lang.T("这台电脑尚未安装 AI"));
             RefreshSemanticPill();
             return;
         }
 
         if (!silent) ShowToast("正在啟動 AI 引擎…");
+        SaveAiEngineConfig();
         StartAiPolling(2);
         bool ok = await _aiClient.StartAsync();
         await PollAiStatusAsync();
@@ -121,9 +144,14 @@ public partial class MainWindow
             ShowToast("AI 引擎尚未初始化");
             return false;
         }
+        if (_aiInstaller is { IsRunning: true })
+        {
+            ShowToast(Lang.T("正在安装 AI，完成后即可使用"));
+            return false;
+        }
         if (!_aiClient.HasEngine)
         {
-            ShowToast("未找到 ai-engine，無法執行 AI 檢索");
+            ShowToast(Lang.T("这台电脑尚未安装 AI"));
             return false;
         }
 
@@ -131,6 +159,7 @@ public partial class MainWindow
         if (st is null)
         {
             ShowToast("正在啟動 AI 引擎，請稍候…");
+            SaveAiEngineConfig();
             StartAiPolling(2);
             bool started = await _aiClient.StartAsync();
             if (!started)
@@ -165,6 +194,18 @@ public partial class MainWindow
             }
         }
 
+        if (st is { State: "no_index" })
+        {
+            ShowToast(Lang.T("尚未建立 AI 索引，请到「设置 → AI 与语义」建立"));
+            return false;
+        }
+
+        if (st is { State: "no_models" })
+        {
+            ShowToast(st.Message);
+            return false;
+        }
+
         if (st is null || st.State == "error")
         {
             ShowToast(string.IsNullOrWhiteSpace(st?.Error) ? "AI 引擎異常，請從右鍵選單重啟" : $"AI 引擎錯誤：{st.Error}");
@@ -180,9 +221,11 @@ public partial class MainWindow
         _aiPolling = true;
         try
         {
+            SaveAiEngineConfig();
             var st = await _aiClient.GetStatusAsync();
             _aiStatus = st;
             RefreshSemanticPill();
+            if (st is not null) NoticeAiUpdateFinished(st);
 
             if (_aiTimer is not null)
             {
@@ -194,7 +237,7 @@ public partial class MainWindow
                 else
                 {
                     _aiNullPollCount = 0;
-                    var desired = TimeSpan.FromSeconds(st.State == "ready" ? 10 : 2);
+                    var desired = TimeSpan.FromSeconds(st.State is "ready" or "no_index" or "no_models" ? 10 : 2);
                     if (_aiTimer.Interval != desired) _aiTimer.Interval = desired;
                 }
             }
@@ -214,10 +257,18 @@ public partial class MainWindow
             SemanticPill.ToolTip = Lang.T("正在背景同步 AI 索引，請稍候…");
             return;
         }
+        if (_aiInstaller is { IsRunning: true } installing)
+        {
+            Lang.SetText(SemanticText, installing.Progress is { } done ? $"AI 安装中 {done:P0}" : "AI 安装中…");
+            SemanticPill.ToolTip = installing.Message;
+            return;
+        }
         if (_aiClient is null || !_aiClient.HasEngine)
         {
-            Lang.SetText(SemanticText, "AI 未配置");
-            SemanticPill.ToolTip = Lang.T("未偵測到 ai-engine/.venv，僅使用一般關鍵字搜尋");
+            Lang.SetText(SemanticText, "AI 尚未安装");
+            SemanticPill.ToolTip = Lang.T(AiNeedsInstall
+                ? "这台电脑尚未安装 AI，点一下前往安装；仍可使用一般关键字搜索"
+                : "这台电脑尚未安装 AI，仍可使用一般关键字搜索");
             return;
         }
 
@@ -235,6 +286,8 @@ public partial class MainWindow
             "loading" => "AI 载入中…",
             "updating" => string.IsNullOrWhiteSpace(st.UpdateStatus?.Message) ? "AI 索引更新中…" : st.UpdateStatus.Message,
             "error" => "AI 异常",
+            "no_index" => "AI 尚未建立索引",
+            "no_models" => "AI 缺少模型",
             "ready" => st.Clap2Ready ? $"AI 就绪 · {countStr}" : $"AI 就绪 · 待补CLAP2",
             _ => "AI 已停止"
         };
@@ -248,6 +301,11 @@ public partial class MainWindow
     private void SemanticPill_Click(object sender, MouseButtonEventArgs e)
     {
         if (_aiClient is null) return;
+        if (AiNeedsInstall)
+        {
+            OpenAiSettings();
+            return;
+        }
         if (_aiStatus is null)
         {
             _ = StartAiEngineAsync(silent: false);
@@ -261,6 +319,12 @@ public partial class MainWindow
     private void SemanticPill_RightClick(object sender, MouseButtonEventArgs e)
     {
         if (_aiClient is null) return;
+        if (AiNeedsInstall)
+        {
+            OpenAiSettings();
+            e.Handled = true;
+            return;
+        }
 
         var menu = new ContextMenu
         {
@@ -278,8 +342,8 @@ public partial class MainWindow
 
         var miUpdate = new MenuItem
         {
-            Header = Lang.T("增量更新 AI 索引…"),
-            IsEnabled = !_aiIndexSyncing && _aiStatus is { State: "ready" }
+            Header = Lang.T(_aiStatus is { State: "no_index" } ? "建立 AI 索引" : "增量更新 AI 索引…"),
+            IsEnabled = !_aiIndexSyncing && CanUpdateAiIndex(_aiStatus)
         };
         miUpdate.Click += async (_, _) => await TriggerAiIncrementalUpdateAsync();
         menu.Items.Add(miUpdate);
@@ -367,7 +431,9 @@ public partial class MainWindow
             return;
         }
 
-        string localDir = AiIndexSyncService.ResolveLocalIndexDir(_aiClient.EngineDir);
+        string localDir = _aiClient.IsManaged
+            ? AiEngineConfig.IndexDirIn(AppPaths.DataDir)
+            : AiIndexSyncService.ResolveLocalIndexDir(_aiClient.EngineDir);
         string remoteDir = AiIndexSyncService.ResolveSyncIndexDir(_store.SyncDir);
         string src = push ? localDir : remoteDir;
         string dst = push ? remoteDir : localDir;
@@ -376,6 +442,13 @@ public partial class MainWindow
         if (!valid)
         {
             MessageDialog.Show(this, Lang.T("AI 索引同步"), validErr);
+            return;
+        }
+
+        if (!AiIndexSyncService.IsSameLayout(src, dst))
+        {
+            MessageDialog.Show(this, Lang.T("AI 索引同步"),
+                Lang.T("两边的 AI 索引格式不同（单一音效库与多音效库），不能互相覆盖。"));
             return;
         }
 
@@ -450,11 +523,77 @@ public partial class MainWindow
             await StartAiEngineAsync(silent: true);
     }
 
+    internal static bool CanUpdateAiIndex(AiStatus? st) =>
+        st is { State: "ready" or "no_index" } or { Managed: true, State: "error" };
+
+    /// <summary>更新結束的那一刻檢查是否失敗，或需要使用者同意才能繼續。</summary>
+    private void NoticeAiUpdateFinished(AiStatus st)
+    {
+        // 更新後引擎會先重新載入，等它閒下來再處理，否則使用者同意後送出的更新會被拒絕
+        bool finished = _aiWasUpdating && st.State is not ("updating" or "loading");
+        _aiWasUpdating = st.State == "updating" || (_aiWasUpdating && !finished);
+        if (!finished || !st.Managed || st.UpdateStatus is not { } up) return;
+
+        if (up.Confirm == "removed")
+        {
+            // 對話框不能擋住輪詢本身
+            Dispatcher.BeginInvoke(async () =>
+            {
+                bool go = MessageDialog.Confirm(this, Lang.T("更新 AI 索引"),
+                    Lang.T($"有 {up.Total:N0} 个已建立索引的音档不见了。\n如果只是硬盘没接好，请选「保留索引」。"),
+                    Lang.T("移除它们的索引"), Lang.T("保留索引"));
+                if (go) await StartAiUpdateAsync(force: true, purgeRemoved: false);
+            });
+        }
+        else if (up.State == "error")
+        {
+            ShowToast(Lang.T("AI 索引更新失败：") + up.Error);
+        }
+    }
+
     internal async Task TriggerAiIncrementalUpdateAsync()
     {
-        if (!await EnsureAiReadyAsync() || _aiClient is null) return;
+        if (_aiClient is null || _aiIndexSyncing) return;
+        if (!_aiClient.IsManaged)
+        {
+            if (await EnsureAiReadyAsync()) await StartAiUpdateAsync(force: false, purgeRemoved: false);
+            return;
+        }
+
+        SaveAiEngineConfig();
+        var st = await _aiClient.GetStatusAsync();
+        if (!CanUpdateAiIndex(st))
+        {
+            if (st is not null) ShowToast(st.Message);
+            return;
+        }
+
+        if (st!.State == "no_index" && !st.HasGpu && !MessageDialog.Confirm(this, Lang.T("建立 AI 索引"),
+                Lang.T("没有侦测到可用的 NVIDIA 显卡，只能用处理器计算，音档多的时候会非常慢。\n可以随时停止，下次从中断处继续。"),
+                Lang.T("开始建立"), Lang.T("取消")))
+            return;
+
+        bool purge = st.RemovedLibraries.Count > 0 && MessageDialog.Confirm(this, Lang.T("更新 AI 索引"),
+            Lang.T("这些音效库已经从音匣移除，要一并清除它们的 AI 索引吗？\n清除后若再加回来，需要重新计算。")
+                + "\n\n" + string.Join("\n", st.RemovedLibraries),
+            Lang.T("清除索引"), Lang.T("保留索引"));
+        await StartAiUpdateAsync(force: false, purge);
+    }
+
+    internal async Task StopAiUpdateAsync()
+    {
+        if (_aiClient is null) return;
+        try { await _aiClient.StopUpdateAsync(); }
+        catch (Exception ex) { Log.Warn("AI引擎", "停止更新索引失敗", ex); }
+        await PollAiStatusAsync();
+    }
+
+    private async Task StartAiUpdateAsync(bool force, bool purgeRemoved)
+    {
+        if (_aiClient is null) return;
         StartAiPolling(2);
-        var (started, msg) = await _aiClient.StartUpdateAsync();
+        var (started, msg) = await _aiClient.StartUpdateAsync(force, purgeRemoved);
+        if (started) _aiWasUpdating = true;
         ShowToast(string.IsNullOrWhiteSpace(msg) ? (started ? "已開始增量更新" : "無法啟動更新") : msg);
         await PollAiStatusAsync();
     }
@@ -463,6 +602,7 @@ public partial class MainWindow
     {
         StopAiPolling();
         _aiTimer = null;
+        _aiInstaller?.Cancel();
         try { _aiIndexSyncCts?.Cancel(); _aiIndexSyncCts?.Dispose(); } catch { }
         _aiIndexSyncCts = null;
         try { _aiQueryCts?.Cancel(); _aiQueryCts?.Dispose(); } catch { }

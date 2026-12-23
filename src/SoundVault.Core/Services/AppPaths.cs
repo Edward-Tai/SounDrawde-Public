@@ -24,6 +24,12 @@ public static class AppPaths
 
     public static string DbPath => Path.Combine(DataDir, "index.db");
 
+    /// <summary>日誌目錄：跟著資料走，可攜模式才不會在別人的電腦留下紀錄。</summary>
+    public static string LogDir => Path.Combine(DataDir, "logs");
+
+    /// <summary>崩潰紀錄：一般模式維持寫 temp；可攜模式寫進自己的資料夾。</summary>
+    public static string CrashPath => Path.Combine(Portable ? LogDir : Path.GetTempPath(), "sv-crash.txt");
+
     public static string ModeText => Portable ? "便携模式（配置在 exe 旁边的 data 文件夹）" : "普通模式（配置在 %LocalAppData%\\SoundVault）";
 
     /// <summary>把现有配置搬到 exe 旁边，进入便携模式。返回是否成功。</summary>

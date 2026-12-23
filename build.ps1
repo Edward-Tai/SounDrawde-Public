@@ -81,12 +81,20 @@ foreach ($pat in @('NAudio*.dll', 'NVorbis*.dll', 'Microsoft.Data.Sqlite.dll', '
     Get-ChildItem $appDir -File -Filter $pat | Move-Item -Destination $libDir -Force
 }
 
+# ── AI 引擎程式（不含 config.json、.venv、索引與開發用工具；Python 與模型由使用者在音匣裡下載）──
+$aiSrc = Join-Path $root "ai-engine"
+$aiDst = Join-Path $appDir "ai-engine"
+New-Item -ItemType Directory -Force -Path $aiDst | Out-Null
+foreach ($f in @('engine_core.py', 'index.py', 'server.py', 'verify_install.py', 'packages.lock.json')) {
+    Copy-Item (Join-Path $aiSrc $f) $aiDst -Force
+}
+
 # 调试符号
 Get-ChildItem $appDir -File | Where-Object { $_.Extension -in '.pdb', '.xml' } | Move-Item -Destination $symDir -Force
 
 # 文档（v1.0.4\ 下的 md 拷进安装目录，卸载时一起删）
 $docSource = $root      # 1.0.4 起：文档就在版本根目录里（和 v1.0.3 一样）
-foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md')) {
+foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md', 'LICENSE')) {
     $p = Join-Path $docSource $doc
     if (Test-Path $p) { Copy-Item $p $docDir -Force }
 }
@@ -98,10 +106,12 @@ foreach ($doc in @('使用说明书.md', '更新说明.md', '测试说明书.md'
   SoundVault.App.dll  主程序（含界面资源）
   lib\                程序依赖（音频、数据库、拼音）
   runtimes\win-x64\   原生库（SQLite e_sqlite3.dll）
+  ai-engine\          AI 引擎程式（Python 與模型在「設定 → AI 與語意」下載，放在資料資料夾的 ai\）
   symbols\            调试符号（.pdb，可删，不影响运行）
   docs\               说明书（若有随附时存在）
 
-卸载：执行「卸载 音匣.exe」或删除整个安装目录即可；配置与索引在 %LOCALAPPDATA%\SoundVault。
+標準版：從 Windows「應用程式」或「卸载 音匣.exe」解除安裝；設定與索引在 %LOCALAPPDATA%\SoundVault，會保留。
+可攜版：資料夾裡有 portable.txt，設定、索引、快取和日誌都在 data\；不用時直接刪除整個資料夾。
 "@ | Set-Content -Path (Join-Path $appDir 'README.txt') -Encoding UTF8
 
 # 只留 win-x64 的原生资源（框架依赖发布默认会带 browser-wasm / arm64 / x86，用不上，白占 ~6 MB）
@@ -184,10 +194,13 @@ Write-Host ("    payload.zip = {0} MB" -f [math]::Round((Get-Item $zip).Length /
 if (-not $SkipInstaller) {
     Write-Host "==> 构建安装包" -ForegroundColor Cyan
 
-    # 框架依赖 + 单文件：安装包只带自己（约 2 MB），运行时由系统提供（装之前已检测）
+    # 自带运行时 + 单文件：目标电脑可能还没有 .NET，安装包自己必须先跑得起来，才能替它下载安装
     dotnet publish (Join-Path $root "src\SoundVault.Setup") `
-        -c Release -p:SelfContained=false `
+        -c Release -r win-x64 -p:SelfContained=true `
         -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true `
+        -p:DebugType=embedded `
         -p:Version=$Version `
         -o $setupDir | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "installer build failed" }

@@ -66,6 +66,7 @@ public partial class App : Application
             // 首个实例：把 --add 记下来，等主窗口建好后自己处理
             SoundVault.App.MainWindow.PendingAdd = ArgAfter(e.Args, "--add");
         }
+        SoundVault.App.MainWindow.PendingAiInstall = e.Args.Contains("--install-ai");
 
         base.OnStartup(e);
 
@@ -260,7 +261,7 @@ public partial class App : Application
         try
         {
             File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "sv-crash.txt"),
+                AppPaths.CrashPath,
                 $"[{DateTime.Now:HH:mm:ss}] {source} {ex}\n\n",
                 Encoding.UTF8);
         }

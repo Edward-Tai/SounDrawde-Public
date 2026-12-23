@@ -21,11 +21,13 @@ import torch
 from flask import Flask, jsonify, request
 
 from engine_core import (
+    _ACTIVE_CONFIG,
     ALL_MODELS,
+    APP_MODE,
     CLAP2_MODEL,
     HERE,
     INDEX_DIR,
-    LIB_ROOT,
+    LIBRARIES,
     PORT,
     VO_REGEX,
     Clap2Model,
@@ -36,7 +38,12 @@ from engine_core import (
     limit_gpu_memory,
     load_audio_clips_multi_sr,
     load_audio_region_multi_sr,
+    missing_models,
     parse_clip_id,
+    reload_libraries,
+    strip_prefix,
+    to_full_path as _to_full_path,
+    to_rel_path as _to_rel_path,
 )
 
 SIMILAR_MODES = {
@@ -70,6 +77,7 @@ _STATE = {
     "unique_files": 0,
 }
 _UPDATE_PROC: subprocess.Popen | None = None
+_UPDATE_STOP = False       # 使用者按了停止（受 _UPDATE_LOCK 保護）
 
 
 def _get_vram_used_mb() -> int | None:
@@ -151,13 +159,14 @@ def _build_path_metadata(d: Path, raw_paths: list[str]) -> dict:
             uidx = n_unique
             n_unique += 1
             u_file_to_uidx[bp] = uidx
-            folder_raw, fname_raw = os.path.split(bp)
+            shown = strip_prefix(bp)
+            folder_raw, fname_raw = os.path.split(shown)
             folder_l, fname_l = folder_raw.lower(), fname_raw.lower()
             for tok in _extract_ascii_tokens(fname_raw):
                 fname_tmp.setdefault(tok, []).append(uidx)
             for tok in _extract_ascii_tokens(folder_raw):
                 folder_tmp.setdefault(tok, []).append(uidx)
-            if _CJK_RE.search(bp):
+            if _CJK_RE.search(shown):
                 u_cjk_paths.append((uidx, folder_l, fname_l))
         clip_to_ufile[idx] = uidx
 
@@ -176,7 +185,7 @@ def _build_path_metadata(d: Path, raw_paths: list[str]) -> dict:
         except Exception:
             vo_mask = None
     if vo_mask is None:
-        u_vo = np.array([bool(VO_REGEX.search(bp)) for bp in u_file_to_uidx.keys()], dtype=bool)
+        u_vo = np.array([bool(VO_REGEX.search(strip_prefix(bp))) for bp in u_file_to_uidx.keys()], dtype=bool)
         vo_mask = u_vo[clip_to_ufile] if len(raw_paths) else np.zeros(0, dtype=bool)
         try:
             vo_tmp = d / "vo_mask.npy.tmp"
@@ -314,6 +323,14 @@ def _load_engines_sync(index_dir: str):
 
     try:
         idx_root = HERE / index_dir
+        if APP_MODE:
+            missing = missing_models()
+            if missing:
+                _STATE.update({"state": "no_models", "message": f"缺少 AI 模型：{'、'.join(missing)}"})
+                return
+            if not any((idx_root / m / "embeddings.npy").exists() for m in ALL_MODELS):
+                _STATE.update({"state": "no_index", "message": "尚未建立 AI 索引"})
+                return
         shared_meta = None
         shared_paths_sha1 = None
         loaded: dict[str, dict] = {}
@@ -526,26 +543,14 @@ def _top_unique_file_indices(total_scores: np.ndarray, base_paths: list[str], k:
         if float(total_scores[i]) <= -1e8:
             break
         bp = base_paths[i]
+        if APP_MODE and not _to_full_path(bp):
+            continue     # 已移出音匣、但使用者選擇保留索引的庫
         if bp not in seen:
             seen.add(bp)
             top_files.append((bp, i))
             if len(top_files) >= k:
                 break
     return top_files
-
-
-def _to_full_path(rel_path: str) -> str:
-    return os.path.normpath(os.path.join(LIB_ROOT, rel_path))
-
-
-def _to_rel_path(path: str) -> str | None:
-    norm_p = os.path.normpath(path)
-    norm_root = os.path.normpath(LIB_ROOT)
-    if norm_p.lower().startswith(norm_root.lower() + os.sep):
-        return norm_p[len(norm_root) + 1 :]
-    if not os.path.isabs(path):
-        return norm_p
-    return None
 
 
 def _decode_audio_for_vectors(full_path: str, start_sec: float | None = None, end_sec: float | None = None):
@@ -667,6 +672,53 @@ def _run_ensemble_similarity(q_vecs: dict[str, np.ndarray], mode: str, k: int, e
     return {"hits": hits, "used_weights": {m: round(w, 2) for m, w in norm_weights.items()}}
 
 
+_OFFLINE = {"at": 0.0, "roots": [], "busy": False}
+_CONFIG_MTIME = 0.0
+
+
+def _check_offline():
+    try:
+        _OFFLINE["roots"] = [r for _, r in list(LIBRARIES) if not os.path.isdir(r)]
+        _OFFLINE["at"] = time.monotonic()
+    finally:
+        _OFFLINE["busy"] = False
+
+
+def _refresh_libraries():
+    """設定檔有變就重讀音效庫；連線檢查放背景，免得斷線的網路磁碟卡住狀態查詢。"""
+    global _CONFIG_MTIME
+    try:
+        mtime = _ACTIVE_CONFIG.stat().st_mtime
+        if mtime != _CONFIG_MTIME:
+            reload_libraries()
+            _CONFIG_MTIME = mtime
+            _OFFLINE["at"] = 0.0
+    except Exception:
+        pass
+    if not _OFFLINE["busy"] and time.monotonic() - _OFFLINE["at"] > 10:
+        _OFFLINE["busy"] = True
+        threading.Thread(target=_check_offline, daemon=True).start()
+
+
+def _managed_status() -> dict:
+    """音匣管理模式才有的資訊：音效庫是否連接、已移除但仍有索引的庫、是否有未完成的進度。"""
+    _refresh_libraries()
+    root = HERE / _ACTIVE_INDEX_DIR
+    current = dict(LIBRARIES)
+    known: dict[str, str] = {}
+    try:
+        known = json.loads((root / "libraries.json").read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {
+        "managed": True,
+        "has_gpu": torch.cuda.is_available(),
+        "resumable": (root / "_update_pending" / "plan.json").exists(),
+        "offline_libraries": [r for r in _OFFLINE["roots"] if r in current.values()],
+        "removed_libraries": [r for p, r in known.items() if p not in current],
+    }
+
+
 @app.get("/api/status")
 def api_status():
     upd_file = HERE / _ACTIVE_INDEX_DIR / "_update_status.json"
@@ -679,9 +731,11 @@ def api_status():
     return jsonify({
         **_STATE,
         "index_dir": _ACTIVE_INDEX_DIR,
-        "lib_root": LIB_ROOT,
+        "lib_root": LIBRARIES[0][1] if LIBRARIES else "",
+        "config_path": str(_ACTIVE_CONFIG),
         "vram_mb": _get_vram_used_mb(),
         "update_status": upd_info,
+        **(_managed_status() if APP_MODE else {}),
     })
 
 
@@ -1021,21 +1075,24 @@ def api_similar_selection():
     return jsonify(res)
 
 
-def _run_update_background():
+def _run_update_background(extra_args: list[str]):
     global _UPDATE_PROC
     upd_err = ""
     try:
         _STATE["message"] = "正在釋放顯存並執行增量更新…"
         _unload_engines()
         py_exe = sys.executable
-        cmd = [py_exe, "-u", "-W", "ignore", str(HERE / "index.py"), "--update", "--out", _ACTIVE_INDEX_DIR, "--yes"]
+        cmd = [py_exe, "-u", "-W", "ignore", str(HERE / "index.py"), "--update", "--out", _ACTIVE_INDEX_DIR, "--yes", *extra_args]
         with _UPDATE_LOCK:
-            _UPDATE_PROC = subprocess.Popen(cmd, cwd=str(HERE))
-            proc = _UPDATE_PROC
-        rc = proc.wait()
+            proc = None if _UPDATE_STOP else subprocess.Popen(cmd, cwd=str(HERE))
+            _UPDATE_PROC = proc
+        rc = proc.wait() if proc is not None else 0
         with _UPDATE_LOCK:
             _UPDATE_PROC = None
-        if rc != 0:
+            stopped = _UPDATE_STOP
+        if stopped:
+            _write_update_status("stopped", "已停止，下次會從中斷處繼續")
+        elif rc != 0:
             upd_err = f"index.py 結束碼 {rc}"
         _load_engines_sync(_ACTIVE_INDEX_DIR)
         if upd_err and _STATE["state"] == "ready":
@@ -1048,18 +1105,50 @@ def _run_update_background():
         _STATE["error"] = str(ex)
 
 
+def _write_update_status(state: str, message: str):
+    path = HERE / _ACTIVE_INDEX_DIR / "_update_status.json"
+    try:
+        path.write_text(json.dumps({"state": state, "message": message}, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+@app.post("/api/update/stop")
+def api_update_stop():
+    global _UPDATE_STOP
+    with _UPDATE_LOCK:
+        if _STATE["state"] != "updating":
+            return jsonify({"ok": False})
+        _UPDATE_STOP = True
+        _STATE["message"] = "正在停止…"
+        if _UPDATE_PROC is not None and _UPDATE_PROC.poll() is None:
+            _UPDATE_PROC.terminate()
+    return jsonify({"ok": True})
+
+
 @app.post("/api/update/start")
 def api_update_start():
+    global _UPDATE_STOP
+    opts = request.get_json(silent=True) or {}
+    extra_args = [flag for key, flag in (("force", "--force-delete"), ("purge_removed", "--purge-removed")) if opts.get(key) is True]
     with _UPDATE_LOCK:
         if _UPDATE_PROC is not None and _UPDATE_PROC.poll() is None:
             return jsonify({"started": False, "message": "增量更新已在執行中"})
         if _STATE["state"] in ("loading", "updating"):
             msg = "模型載入中，請稍後再更新" if _STATE["state"] == "loading" else "增量更新已在執行中"
             return jsonify({"started": False, "message": msg})
+        if _STATE["state"] == "no_models":
+            return jsonify({"started": False, "message": _STATE["message"]})
+        if APP_MODE:
+            reload_libraries()
+            if not LIBRARIES:
+                return jsonify({"started": False, "message": "請先在音匣加入音效庫"})
+        _UPDATE_STOP = False
+        _write_update_status("scanning", "正在準備…")
         _STATE["state"] = "updating"
         _STATE["message"] = "正在準備釋放顯存並執行增量更新…"
         _STATE["error"] = ""
-        threading.Thread(target=_run_update_background, daemon=True).start()
+        threading.Thread(target=_run_update_background, args=(extra_args,), daemon=True).start()
         return jsonify({"started": True, "message": "已開始增量更新索引"})
 
 
@@ -1133,9 +1222,9 @@ def _compute_dasheng_duplicates(
     rel_prefix = ""
     if scope_raw:
         norm_scope = os.path.normpath(scope_raw).rstrip("\\/")
-        norm_root = os.path.normpath(LIB_ROOT).rstrip("\\/") if LIB_ROOT else ""
-        if norm_root and norm_scope.lower() == norm_root.lower():
-            rel_prefix = ""
+        root_prefix = next((p for p, r in LIBRARIES if r.rstrip("\\/").lower() == norm_scope.lower()), None)
+        if root_prefix is not None:
+            rel_prefix = root_prefix.rstrip("\\")
         else:
             rel = _to_rel_path(scope_raw)
             if rel is None:
@@ -1276,11 +1365,12 @@ def _compute_dasheng_duplicates(
 
     groups_out = []
     for root, members in groups_dict.items():
+        members = sorted(m for m in members if _to_full_path(m))     # 已移出音匣的庫不列入
         if len(members) < 2:
             continue
         groups_out.append({
             "similarity": round(min(1.0, max_sim_map.get(root, threshold)), 4),
-            "paths": [_to_full_path(m) for m in sorted(members)],
+            "paths": [_to_full_path(m) for m in members],
         })
 
     groups_out.sort(key=lambda g: (g["similarity"], len(g["paths"])), reverse=True)

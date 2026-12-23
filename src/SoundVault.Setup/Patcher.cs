@@ -81,18 +81,26 @@ internal static class Patcher
             del++;
         }
 
-        RecomputeManifest(installDir);
+        RecomputeManifest(installDir, changed, removed);
         Say($"补丁应用完成：更新 {done} 个文件，删除 {del} 个");
 
         return $"更新 {done} 个文件 / 删除 {del} 个";
     }
 
     /// <summary>重算 manifest.json（下次增量要用它）。</summary>
-    private static void RecomputeManifest(string dir)
+    private static void RecomputeManifest(string dir, List<string> changed, List<string> removed)
     {
         var list = new List<object>();
 
-        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        // 清單決定解除安裝會刪什麼：只列音匣自己的檔案，不能把使用者放進來的檔案也收進去
+        var gone = removed.Select(r => InstallLayout.ResolveProgramFile(dir, r)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = InstallLayout.ProgramFiles(dir)
+            .Concat(changed.Select(r => InstallLayout.ResolveProgramFile(dir, r)).OfType<string>().Where(File.Exists))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(f => !gone.Contains(f))
+            .ToList();
+
+        foreach (var f in files)
         {
             var rel = Path.GetRelativePath(dir, f).Replace('\\', '/');
 

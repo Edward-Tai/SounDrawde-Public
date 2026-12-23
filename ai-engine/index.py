@@ -1,6 +1,7 @@
 """音匣 AI 索引建置與維護器（CLAP2-Large + GLAP + Dasheng 三模型對齊）：
   1. --backfill clap2 --out index_full   依既有 glap/paths.json 補建 CLAP2-Large 向量（支援斷點續跑）
-  2. --update --out index_full           增量掃描主音效庫新增 / 修改 / 移除，三模型同步更新
+  2. --update --out index_full           增量掃描音效庫新增 / 修改 / 移除，三模型同步更新；
+                                         還沒有索引時（僅限音匣管理模式）從零建立，可中斷後接續
 """
 import argparse
 import gc
@@ -17,25 +18,34 @@ import torch
 
 from engine_core import (
     ALL_MODELS,
+    APP_MODE,
     AUDIO_EXTS,
     HERE,
-    LIB_ROOT,
+    LIBRARIES,
     Clap2Model,
     DashengModel,
     GlapModel,
     l2_normalize,
     limit_gpu_memory,
+    explain_no_clips,
     load_audio_clips_multi_sr,
     load_audio_region_multi_sr,
     parse_clip_id,
+    prefix_of,
+    to_full_path,
 )
 
 SHARD = 2000
+UPDATE_SHARD = 256      # 增量／首次建立每批音檔數：小批次才能常回報進度，中斷也只損失一批
 MINI_BATCH = 64
 STATS_FILE = "file_stats.json"
 PENDING_DIR = "_update_pending"
 BACKFILL_DIR = "_backfill"
 STATUS_FILE = "_update_status.json"
+COMMIT_FILE = "COMMIT"             # 三模型的新索引都已備妥、正在換上；中斷後先把這一步做完
+LIBRARIES_FILE = "libraries.json"  # 音匣管理模式的索引標記（與單庫索引路徑格式不同，不可互相同步）
+DECODE_RULES_FILE = "decode_rules.txt"
+DECODE_RULES = 2                   # 放寬「哪些音檔可分析」時加 1，下次更新會重試先前失敗的檔案一次
 MODIFIED_CONFIRM_RATIO = 0.05
 MODIFIED_CONFIRM_MIN = 100
 
@@ -55,13 +65,14 @@ def _atomic_savez(path: Path, **arrays):
     os.replace(tmp, path)
 
 
-def _write_status(out_root: Path, state: str, message: str, done: int = 0, total: int = 0, error: str = ""):
+def _write_status(out_root: Path, state: str, message: str, done: int = 0, total: int = 0, error: str = "", confirm: str = ""):
     data = {
         "state": state,
         "message": message,
         "done": done,
         "total": total,
         "error": error,
+        "confirm": confirm,
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     try:
@@ -70,12 +81,25 @@ def _write_status(out_root: Path, state: str, message: str, done: int = 0, total
         pass
 
 
-def scan_library_stats() -> dict[str, list[int]]:
-    if not LIB_ROOT or not os.path.isdir(LIB_ROOT):
-        raise SystemExit(f"[錯誤] 找不到音效庫路徑：{LIB_ROOT}")
-    root_len = len(LIB_ROOT.rstrip("\\/")) + 1
+def scan_library_stats() -> tuple[dict[str, list[int]], list[str]]:
+    """掃描所有音效庫。回傳（索引路徑 → [大小, 修改時間]，目前無法讀取的音效庫前綴）。"""
+    if not LIBRARIES:
+        raise SystemExit("[錯誤] 尚未加入音效庫")
+    offline = [prefix for prefix, root in LIBRARIES if not os.path.isdir(root)]
+    if len(offline) == len(LIBRARIES):
+        raise SystemExit("[錯誤] 找不到音效庫路徑：" + "、".join(root for _, root in LIBRARIES))
     stats: dict[str, list[int]] = {}
-    stack = [LIB_ROOT]
+    for prefix, root in LIBRARIES:
+        if prefix not in offline:
+            _scan_root(prefix, root, stats)
+    return dict(sorted(stats.items())), offline
+
+
+def _scan_root(prefix: str, root: str, stats: dict[str, list[int]]):
+    root_len = len(root.rstrip("\\/")) + 1
+    # 音效庫互相包含時，內層資料夾歸內層的庫，不重複收錄
+    nested = {os.path.normcase(r) for _, r in LIBRARIES if os.path.normcase(r) != os.path.normcase(root)}
+    stack = [root]
     while stack:
         cur = stack.pop()
         try:
@@ -83,18 +107,17 @@ def scan_library_stats() -> dict[str, list[int]]:
                 for entry in it:
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            if not entry.name.startswith("."):
+                            if not entry.name.startswith(".") and os.path.normcase(entry.path) not in nested:
                                 stack.append(entry.path)
                         elif entry.is_file(follow_symlinks=False):
                             if os.path.splitext(entry.name)[1].lower() in AUDIO_EXTS:
                                 st = entry.stat(follow_symlinks=False)
-                                rel = entry.path[root_len:]
+                                rel = prefix + entry.path[root_len:]
                                 stats[rel] = [int(st.st_size), int(st.st_mtime)]
                     except OSError:
                         pass
         except OSError:
             pass
-    return dict(sorted(stats.items()))
 
 
 def _is_modified(old_st: list[int], new_st: list[int]) -> bool:
@@ -180,6 +203,14 @@ def _should_allow_bulk_change(prompt: str, force_delete: bool) -> bool:
         return False
 
 
+def _decode_rules_outdated(out_root: Path) -> bool:
+    """先前失敗的檔案是否為舊規則所判定（沒有紀錄即視為舊規則）。"""
+    try:
+        return int((out_root / DECODE_RULES_FILE).read_text(encoding="utf-8")) < DECODE_RULES
+    except (OSError, ValueError):
+        return True
+
+
 def _select_retry_failed_files(
     failed_files: list[str],
     old_stats: dict[str, list[int]] | None,
@@ -260,7 +291,7 @@ def _commit_staged(out_dirs: list[Path]):
 
 def _backfill_read(files: list[str], clips_of: dict, pool: ThreadPoolExecutor):
     def one(rel: str):
-        full = os.path.join(LIB_ROOT, rel)
+        full = to_full_path(rel)
         got: dict[str, np.ndarray | None] = {}
         for c in load_audio_clips_multi_sr(full, srs=(48000, 32000)):
             cid = f"{rel}#t={c['start']:.2f},{c['end']:.2f}" if c["is_subclip"] else rel
@@ -415,35 +446,35 @@ def _run_backfill_clap2(out_root: Path):
     print(f"✅ [clap2] 索引補建完成：{len(cur_paths):,} 筆（與 GLAP/Dasheng 100% 對齊）", flush=True)
 
 
-def _embed_files_multi_model(
-    rel_files: list[str],
-    active_models: list[str],
-    models_obj: dict[str, object],
-    logf,
-) -> tuple[list[str], dict[str, list[np.ndarray]]]:
-    """對一批相對路徑執行 48kHz 切點偵測並同步抽出目標模型向量（保證切點與順序 100% 對齊）。"""
+def _read_files(rel_files: list[str], active_models: list[str], pool: ThreadPoolExecutor) -> list[tuple[str, list]]:
+    """平行解碼一批音檔並做 48kHz 切點偵測（各模型共用切點，順序 100% 對齊）。"""
     srs = [48000]
     if "clap2" in active_models:
         srs.append(32000)
     if "glap" in active_models or "dasheng" in active_models:
         srs.append(16000)
     srs_t = tuple(sorted(set(srs), reverse=True))
+    return list(pool.map(lambda rel: (rel, load_audio_clips_multi_sr(to_full_path(rel), srs=srs_t)), rel_files))
 
-    def read_one(rel: str):
-        full = os.path.join(LIB_ROOT, rel)
-        return rel, load_audio_clips_multi_sr(full, srs=srs_t)
 
+def _embed_files_multi_model(
+    read: list[tuple[str, list]],
+    active_models: list[str],
+    models_obj: dict[str, object],
+    logf,
+) -> tuple[list[str], dict[str, list[np.ndarray]]]:
+    """對一批已解碼的音檔抽出目標模型向量。"""
     cids: list[str] = []
-    wavs_by_sr: dict[int, list[np.ndarray]] = {sr: [] for sr in srs_t if sr != 48000}
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for rel, clips in pool.map(read_one, rel_files):
-            if not clips:
-                logf.write(f"[update] 無法解碼或無聲：{rel}\n")
-                continue
-            for c in clips:
-                cid = f"{rel}#t={c['start']:.2f},{c['end']:.2f}" if c["is_subclip"] else rel
-                cids.append(cid)
-                for sr in wavs_by_sr:
+    wavs_by_sr: dict[int, list[np.ndarray]] = {32000: [], 16000: []}
+    for rel, clips in read:
+        if not clips:
+            logf.write(f"[update] {explain_no_clips(to_full_path(rel))}：{rel}\n")
+            continue
+        for c in clips:
+            cid = f"{rel}#t={c['start']:.2f},{c['end']:.2f}" if c["is_subclip"] else rel
+            cids.append(cid)
+            for sr in wavs_by_sr:
+                if sr in c["wavs"]:
                     wavs_by_sr[sr].append(c["wavs"][sr])
 
     if not cids:
@@ -455,18 +486,75 @@ def _embed_files_multi_model(
             c2_w = wavs_by_sr[32000][b : b + MINI_BATCH]
             c2_e = models_obj["clap2"].embed_audio(c2_w)  # type: ignore[attr-defined]
             embs["clap2"].extend(list(c2_e))
+
+    # GLAP / Dasheng 一次只算一個片段：同批計算時，短片段會被補長到同批最長，音量基準也取自整批，
+    # 向量會隨同批的其他音檔改變（實測相似度平均掉到 0.86~0.93）。逐一計算速度相同，且與查詢時算法一致。
+    for w in wavs_by_sr[16000]:
         if "glap" in active_models and "dasheng" in active_models:
-            g_w = wavs_by_sr[16000][b : b + MINI_BATCH]
-            g_e, d_e = models_obj["glap"].embed_audio_both(g_w)  # type: ignore[attr-defined]
-            embs["glap"].extend(list(g_e))
-            embs["dasheng"].extend(list(d_e))
+            g_e, d_e = models_obj["glap"].embed_audio_both([w])  # type: ignore[attr-defined]
+            embs["glap"].append(g_e[0])
+            embs["dasheng"].append(d_e[0])
         elif "glap" in active_models:
-            g_w = wavs_by_sr[16000][b : b + MINI_BATCH]
-            embs["glap"].extend(list(models_obj["glap"].embed_audio(g_w)))  # type: ignore[attr-defined]
+            embs["glap"].append(models_obj["glap"].embed_audio([w])[0])  # type: ignore[attr-defined]
         elif "dasheng" in active_models:
-            d_w = wavs_by_sr[16000][b : b + MINI_BATCH]
-            embs["dasheng"].extend(list(models_obj["dasheng"].embed_audio(d_w)))  # type: ignore[attr-defined]
+            embs["dasheng"].append(models_obj["dasheng"].embed_audio([w])[0])  # type: ignore[attr-defined]
     return cids, embs
+
+
+def _eta_text(seconds: float) -> str:
+    minutes = max(1, round(seconds / 60))
+    return f"約剩 {minutes // 60} 小時 {minutes % 60} 分" if minutes >= 60 else f"約剩 {minutes} 分"
+
+
+def _require_online(rel_files: list[str]):
+    """這批音檔所在的音效庫若離線就中止，免得整批被當成「無法解碼」而永久略過。"""
+    needed = {prefix_of(r) for r in rel_files}
+    for prefix, root in LIBRARIES:
+        if prefix in needed and not os.path.isdir(root):
+            raise RuntimeError(f"音效庫未連接：{root}。接上後再按一次即可從中斷處繼續")
+    if None in needed:
+        raise RuntimeError("音效庫清單已變更，無法接續上次的進度")
+
+
+def _save_libraries(out_root: Path, purge: bool):
+    """記下索引收錄過哪些音效庫；使用者選擇保留的已移除庫也要留著，之後才能再問要不要清除。"""
+    if not APP_MODE:
+        return
+    path = out_root / LIBRARIES_FILE
+    known: dict[str, str] = {}
+    if path.exists() and not purge:
+        try:
+            known = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            known = {}
+    known.update(LIBRARIES)
+    _atomic_write_text(path, json.dumps(known, ensure_ascii=False))
+
+
+def _finish_update(out_root: Path, pending: Path, plan: dict):
+    """換上新索引並收尾。每一步都可重複執行，中斷後再跑一次結果相同。"""
+    active_models: list[str] = plan["models"]
+    _commit_staged([out_root / m for m in active_models])
+    shutil.copyfile(pending / STATS_FILE, out_root / STATS_FILE)
+
+    # 更新 targets.txt
+    stats_all = json.loads((out_root / STATS_FILE).read_text(encoding="utf-8"))
+    _atomic_write_text(out_root / "targets.txt", "\n".join(sorted(stats_all.keys())) + "\n")
+    _save_libraries(out_root, purge=bool(plan.get("purge")))
+    if plan.get("decode_rules"):
+        _atomic_write_text(out_root / DECODE_RULES_FILE, str(plan["decode_rules"]))
+
+    ref_len = len(json.loads((out_root / active_models[0] / "paths.json").read_text(encoding="utf-8")))
+    summary = plan.get("summary", {})
+    detail_parts = []
+    for key, label in (("added", "新增"), ("renamed", "改名"), ("modified", "變更"), ("removed", "移除")):
+        if summary.get(key):
+            detail_parts.append(f"{label} {summary[key]}")
+    detail_txt = ("｜" + " · ".join(detail_parts)) if detail_parts else ""
+    title = "AI 索引建立完成" if plan.get("fresh") else "增量更新完成"
+    shutil.rmtree(pending, ignore_errors=True)
+    _write_status(out_root, "done", f"{title}（總計 {ref_len:,} 筆{detail_txt}）", 1, 1)
+    print(f"✅ {title}：總計 {ref_len:,} 筆片段{detail_txt}（模型：{', '.join(active_models)}）", flush=True)
 
 
 def _execute_update_plan(out_root: Path):
@@ -474,7 +562,13 @@ def _execute_update_plan(out_root: Path):
     plan = json.loads((pending / "plan.json").read_text(encoding="utf-8"))
     active_models: list[str] = plan["models"]
     files_to_embed: list[str] = plan["embed"]
-    files_to_drop: set[str] = set(plan["drop"])
+    # 要計算的檔案一併從舊索引排除：正常情況舊索引沒有它們，中斷重做時才不會重複收錄
+    files_to_drop: set[str] = set(plan["drop"]) | set(files_to_embed)
+    fresh = bool(plan.get("fresh"))
+
+    if (pending / COMMIT_FILE).exists():
+        _finish_update(out_root, pending, plan)
+        return
     renames: dict[str, str] = plan.get("renames", {})
 
     models_obj: dict[str, object] = {}
@@ -490,62 +584,91 @@ def _execute_update_plan(out_root: Path):
             else:
                 models_obj["dasheng"] = DashengModel(device=_pick_device())
 
-    n_shards = (len(files_to_embed) + SHARD - 1) // SHARD if files_to_embed else 0
+    # 舊版留下的計畫沒有 shard 欄位，沿用原本的 2000 才能接續
+    shard = int(plan.get("shard", SHARD))
+    n_files = len(files_to_embed)
+    n_shards = (n_files + shard - 1) // shard
+    todo = [s for s in range(n_shards) if not (pending / f"up_{s:05d}.npz").exists()]
+    shard_files = lambda s: files_to_embed[s * shard : (s + 1) * shard]
+    verb = "建立索引" if fresh else "增量更新"
     with open(out_root / "errors.log", "a", encoding="utf-8") as logf:
-        for s in range(n_shards):
-            part_file = pending / f"up_{s:05d}.npz"
-            if part_file.exists():
-                continue
-            chunk = files_to_embed[s * SHARD : (s + 1) * SHARD]
-            _write_status(out_root, "running", f"增量更新計算中 ({s+1}/{n_shards} 批)", s, n_shards)
-            cids, embs = _embed_files_multi_model(chunk, active_models, models_obj, logf)
-            save_kw: dict[str, object] = {"paths": np.array(cids)}
-            for m in active_models:
-                arr = np.stack(embs[m]).astype(np.float16) if embs[m] else np.zeros((0, MODEL_DIMS[m]), np.float16)
-                save_kw[f"emb_{m}"] = arr
-            _atomic_savez(part_file, **save_kw)
-            print(f"  增量批次 {s+1}/{n_shards} 完成（新增片段 {len(cids)} 筆）", flush=True)
+        with ThreadPoolExecutor(max_workers=8) as pool, ThreadPoolExecutor(max_workers=1) as prefetch:
+            if todo:
+                _require_online(shard_files(todo[0]))
+                nxt = prefetch.submit(_read_files, shard_files(todo[0]), active_models, pool)
+                t0 = time.time()
+            for k, s in enumerate(todo):
+                files_done = min(n_files, s * shard)
+                eta = f"，{_eta_text((time.time() - t0) / k * (len(todo) - k))}" if k else ""
+                _write_status(out_root, "running", f"{verb} {files_done:,}/{n_files:,} 個音檔{eta}", files_done, n_files)
+
+                read = nxt.result()
+                _require_online(shard_files(s))
+                if k + 1 < len(todo):
+                    nxt = prefetch.submit(_read_files, shard_files(todo[k + 1]), active_models, pool)
+                cids, embs = _embed_files_multi_model(read, active_models, models_obj, logf)
+                logf.flush()
+                save_kw: dict[str, object] = {"paths": np.array(cids, dtype=str)}
+                for m in active_models:
+                    arr = np.stack(embs[m]).astype(np.float16) if embs[m] else np.zeros((0, MODEL_DIMS[m]), np.float16)
+                    save_kw[f"emb_{m}"] = arr
+                _atomic_savez(pending / f"up_{s:05d}.npz", **save_kw)
+                print(f"  批次 {s+1}/{n_shards} 完成（新增片段 {len(cids)} 筆）", flush=True)
 
     # 合併新片段 + 移除舊片段 + 改名原地遷移
+    parts = [pending / f"up_{s:05d}.npz" for s in range(n_shards)]
     new_cids: list[str] = []
-    new_embs: dict[str, list[np.ndarray]] = {m: [] for m in active_models}
-    for s in range(n_shards):
-        with np.load(pending / f"up_{s:05d}.npz") as z:
-            p_list = z["paths"].tolist()
-            if not p_list:
-                continue
-            new_cids.extend(p_list)
-            for m in active_models:
-                new_embs[m].append(z[f"emb_{m}"].astype(np.float32))
+    for part in parts:
+        with np.load(part) as z:
+            new_cids.extend(z["paths"].tolist())
+    if fresh and not new_cids:
+        raise RuntimeError("音效庫裡沒有可以分析的音檔")
 
-    if renames or files_to_drop or not new_cids:
-        _write_status(out_root, "running", "正在整理索引路徑與合併向量…", n_shards, max(1, n_shards))
+    _write_status(out_root, "running", "正在整理索引路徑與合併向量…", n_files, max(1, n_files))
 
     # 僅在有新片段或缺少合法 speech_sims.npy 時才載入 GPU anchors，純改名／純刪除零顯卡負載
     speech_anchors: dict[str, np.ndarray] = {}
-    out_dirs = [out_root / m for m in active_models]
     for m in active_models:
         d = out_root / m
-        old_paths = json.loads((d / "paths.json").read_text(encoding="utf-8"))
-        old_emb_mm = np.load(d / "embeddings.npy", mmap_mode="r")
-        try:
-            keep_mask = np.array([parse_clip_id(p)[0] not in files_to_drop for p in old_paths], dtype=bool)
-            kept_paths = [_remap_cid(p, renames) for p, k in zip(old_paths, keep_mask) if k]
-            kept_emb = np.asarray(old_emb_mm[keep_mask], dtype=np.float16)
-        finally:
-            _close_mmap(old_emb_mm)
-            del old_emb_mm
+        dim = MODEL_DIMS[m]
+        has_old = (d / "paths.json").exists()
+        old_paths = json.loads((d / "paths.json").read_text(encoding="utf-8")) if has_old else []
+        keep_mask = np.array([parse_clip_id(p)[0] not in files_to_drop for p in old_paths], dtype=bool)
+        kept_paths = [_remap_cid(p, renames) for p, k in zip(old_paths, keep_mask) if k]
+        merged_paths = kept_paths + new_cids
 
-        if new_cids:
-            add_emb_f32 = l2_normalize(np.concatenate(new_embs[m], axis=0))
-            add_emb_f16 = add_emb_f32.astype(np.float16)
-            merged_paths = kept_paths + new_cids
-            merged_emb = np.concatenate([kept_emb, add_emb_f16], axis=0)
-            del kept_emb, add_emb_f16
+        # 直接分塊寫進暫存索引檔：首次建立大型音效庫時，不必把所有向量放進記憶體
+        stage = d / "_stage"
+        if stage.exists():
+            shutil.rmtree(stage)
+        stage.mkdir(parents=True)
+        if merged_paths:
+            merged_emb = np.lib.format.open_memmap(
+                stage / "embeddings.npy", mode="w+", dtype=np.float16, shape=(len(merged_paths), dim)
+            )
         else:
-            add_emb_f32 = None
-            merged_paths = kept_paths
-            merged_emb = kept_emb
+            merged_emb = np.zeros((0, dim), np.float16)
+            np.save(stage / "embeddings.npy", merged_emb)
+
+        pos = 0
+        if has_old:
+            old_emb_mm = np.load(d / "embeddings.npy", mmap_mode="r")
+            try:
+                keep_idx = np.flatnonzero(keep_mask)
+                for b in range(0, len(keep_idx), 16384):
+                    rows = keep_idx[b : b + 16384]
+                    merged_emb[pos : pos + len(rows)] = old_emb_mm[rows]
+                    pos += len(rows)
+            finally:
+                _close_mmap(old_emb_mm)
+                del old_emb_mm
+        add_from = pos
+        for part in parts:
+            with np.load(part) as z:
+                add = z[f"emb_{m}"]
+            if len(add):
+                merged_emb[pos : pos + len(add)] = l2_normalize(add.astype(np.float32)).astype(np.float16)
+                pos += len(add)
 
         merged_sp = None
         if m in ("clap2", "glap"):
@@ -567,63 +690,58 @@ def _execute_update_plan(out_root: Path):
                         limit_gpu_memory()
                         models_obj[m] = Clap2Model(device=_pick_device(), half_text=True) if m == "clap2" else GlapModel(device=_pick_device(), half_text=True)
                     speech_anchors[m] = models_obj[m].get_speech_anchors()  # type: ignore[attr-defined]
-                if sp_loaded is not None and add_emb_f32 is not None:
-                    kept_sp = sp_loaded[keep_mask]
-                    add_sp = np.max(add_emb_f32 @ speech_anchors[m].T, axis=1).astype(np.float32)
-                    merged_sp = np.concatenate([kept_sp, add_sp], axis=0)
+                if sp_loaded is not None:
+                    add_sp = _chunked_speech_max(merged_emb[add_from:], speech_anchors[m])
+                    merged_sp = np.concatenate([sp_loaded[keep_mask], add_sp], axis=0)
                 else:
                     merged_sp = _chunked_speech_max(merged_emb, speech_anchors[m])
-            del add_emb_f32
 
-        _stage_index(d, merged_emb, merged_paths, speech_sims=merged_sp)
+        if isinstance(merged_emb, np.memmap):
+            merged_emb.flush()
+            _close_mmap(merged_emb)
         del merged_emb
-
-    _commit_staged(out_dirs)
-    shutil.copyfile(pending / STATS_FILE, out_root / STATS_FILE)
-
-    # 更新 targets.txt
-    stats_all = json.loads((out_root / STATS_FILE).read_text(encoding="utf-8"))
-    _atomic_write_text(out_root / "targets.txt", "\n".join(sorted(stats_all.keys())) + "\n")
-    shutil.rmtree(pending, ignore_errors=True)
+        (stage / "paths.json").write_text(json.dumps(merged_paths, ensure_ascii=False), encoding="utf-8")
+        if merged_sp is not None:
+            np.save(stage / "speech_sims.npy", merged_sp.astype(np.float32, copy=False))
 
     models_obj.clear()
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    ref_len = len(json.loads((out_dirs[0] / "paths.json").read_text(encoding="utf-8")))
-    summary = plan.get("summary", {})
-    detail_parts = []
-    if summary.get("added"):
-        detail_parts.append(f"新增 {summary['added']}")
-    if summary.get("renamed"):
-        detail_parts.append(f"改名 {summary['renamed']}")
-    if summary.get("modified"):
-        detail_parts.append(f"變更 {summary['modified']}")
-    if summary.get("removed"):
-        detail_parts.append(f"移除 {summary['removed']}")
-    detail_txt = ("｜" + " · ".join(detail_parts)) if detail_parts else ""
-    _write_status(out_root, "done", f"增量更新完成（總計 {ref_len:,} 筆{detail_txt}）", 1, 1)
-    print(f"✅ 增量更新完成：總計 {ref_len:,} 筆片段{detail_txt}（模型：{', '.join(active_models)}）", flush=True)
+    # 全部備妥才開始換檔；從這裡起中斷，下次會先把換檔做完
+    (pending / COMMIT_FILE).write_text("", encoding="utf-8")
+    _finish_update(out_root, pending, plan)
 
 
-def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = False, force_delete: bool = False):
+def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = False, force_delete: bool = False, purge_removed: bool = False):
     active_models = [m for m in ALL_MODELS if (out_root / m / "paths.json").exists()]
-    if not active_models:
+    fresh = not active_models
+    if fresh and APP_MODE:
+        active_models = list(ALL_MODELS)
+        out_root.mkdir(parents=True, exist_ok=True)
+    elif fresh:
         raise SystemExit(f"[錯誤] 在 {out_root} 找不到任何既有索引（glap/dasheng/clap2）。")
 
     if "clap2" not in active_models:
         print("ℹ️ 偵測到 clap2 索引尚未補建，本次將同步更新既有模型：" + ", ".join(active_models), flush=True)
 
     if (out_root / PENDING_DIR / "plan.json").exists():
-        print("偵測到上次未完成的增量更新，先從中斷處繼續…", flush=True)
-        _execute_update_plan(out_root)
+        plan = json.loads((out_root / PENDING_DIR / "plan.json").read_text(encoding="utf-8"))
+        if any(prefix_of(r) is None for r in plan["embed"]):
+            # 其間有音效庫被移出音匣：原計畫已不適用，重新比對（已算好的批次無法對應，只能重算）
+            print("音效庫清單已變更，重新比對…", flush=True)
+            shutil.rmtree(out_root / PENDING_DIR)
+        else:
+            print("偵測到上次未完成的更新，先從中斷處繼續…", flush=True)
+            _execute_update_plan(out_root)
+            fresh = False
 
-    _write_status(out_root, "scanning", "正在掃描主音效庫異動…")
-    current_stats = scan_library_stats()
-    current_set = set(current_stats)
+    _write_status(out_root, "scanning", "正在掃描音效庫…")
+    current_stats, offline = scan_library_stats()
 
-    ref_paths = json.loads((out_root / active_models[0] / "paths.json").read_text(encoding="utf-8"))
+    ref_file = out_root / active_models[0] / "paths.json"
+    ref_paths = json.loads(ref_file.read_text(encoding="utf-8")) if ref_file.exists() else []
     indexed_files = {parse_clip_id(p)[0] for p in ref_paths}
 
     # 硬防護：掃描到 0 個音檔但既有索引非空（例如硬碟未掛載），即使非互動模式也不允許誤清空
@@ -633,13 +751,34 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
         print(f"⚠️ {msg}", flush=True)
         return
 
+    old_stats = _load_stats(out_root)
+    offline_note = ""
+    if APP_MODE:
+        # 資料夾還在卻一個音檔都沒有、索引裡卻有：多半是磁碟掛載異常，同樣當成離線
+        present = {prefix_of(r) for r in current_stats}
+        had = {prefix_of(r) for r in indexed_files}
+        offline += [p for p, _ in LIBRARIES if p not in offline and p in had and p not in present]
+        if offline:
+            offline_note = f"｜未連接、保留原索引：{'、'.join(p.strip('@').rstrip(chr(92)) for p in offline)}"
+
+        # 離線的庫沿用上次的紀錄；已移出音匣的庫，使用者同意清除前也先保留
+        def _keep_as_is(rel: str) -> bool:
+            prefix = prefix_of(rel)
+            return prefix in offline or (prefix is None and not purge_removed)
+
+        for rel, st in (old_stats or {}).items():
+            if _keep_as_is(rel):
+                current_stats[rel] = st
+        current_set = set(current_stats) | {r for r in indexed_files if _keep_as_is(r)}
+    else:
+        current_set = set(current_stats)
+
     targets_file = out_root / "targets.txt"
     known_scanned = set(targets_file.read_text(encoding="utf-8").splitlines()) if targets_file.exists() else set()
 
     new_files_set = current_set - indexed_files - known_scanned
     removed_files_set = indexed_files - current_set
 
-    old_stats = _load_stats(out_root)
     renames: dict[str, str] = {}
     if old_stats is not None and new_files_set and removed_files_set:
         vanished_stats = {r: old_stats[r] for r in removed_files_set if r in old_stats}
@@ -653,16 +792,26 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
     removed_files = sorted(removed_files_set)
 
     # 先扣掉已識別的改名，再檢查異常大量刪除門檻（不受 --yes 繞過，僅允許互動確認或 --force-delete）
+    purged = {r for r in removed_files if prefix_of(r) is None}      # 使用者已同意清除的庫，不算異常
+    vanished = len(removed_files) - len(purged)
     remove_thresh = max(len(indexed_files) * MODIFIED_CONFIRM_RATIO, MODIFIED_CONFIRM_MIN)
-    if len(removed_files) > remove_thresh:
-        msg = f"偵測到 {len(removed_files)} 個已索引音檔消失，超過 {MODIFIED_CONFIRM_RATIO:.0%}，為防止誤刪已停止（請手動執行 .bat 確認或加上 --force-delete）"
+    if vanished > remove_thresh:
+        msg = f"偵測到 {vanished} 個已索引音檔消失，超過 {MODIFIED_CONFIRM_RATIO:.0%}，為防止誤刪已停止"
+        msg += "" if APP_MODE else "（請手動執行 .bat 確認或加上 --force-delete）"
         if not _should_allow_bulk_change(f"⚠️ {msg}\n確定移除嗎？(y/N) ", force_delete=force_delete):
-            _write_status(out_root, "error", msg, error=msg)
+            _write_status(out_root, "error", msg, total=vanished, error=msg, confirm="removed" if APP_MODE else "")
             print(msg, flush=True)
             return
 
     failed_files = sorted((current_set & known_scanned) - indexed_files)
     retry_files = _select_retry_failed_files(failed_files, old_stats, current_stats, retry_failed)
+    decode_rules = 0
+    if _decode_rules_outdated(out_root):
+        # 分析規則已放寬：先前失敗的檔案重試一次。未連接的庫這次讀不到，留待接上後再試，先不記為已完成
+        reachable = [r for r in failed_files if prefix_of(r) not in offline and to_full_path(r)]
+        retry_files = sorted(set(retry_files) | set(reachable))
+        if len(reachable) == len(failed_files):
+            decode_rules = DECODE_RULES
 
     modified_files: list[str] = []
     skipped_modified: set[str] = set()
@@ -689,9 +838,21 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
     if not files_to_embed and not files_to_drop and not renames:
         if old_stats != new_stats:
             _save_stats(out_root, new_stats)
-        _write_status(out_root, "done", "索引已是最新狀態", 1, 1)
+        _save_libraries(out_root, purge=purge_removed)
+        if decode_rules:
+            _atomic_write_text(out_root / DECODE_RULES_FILE, str(decode_rules))
+        if fresh:
+            raise RuntimeError("音效庫裡沒有找到音檔")
+        _write_status(out_root, "done", "索引已是最新狀態" + offline_note, 1, 1)
         print("✅ 索引已是最新狀態，無需更新！", flush=True)
         return
+
+    if APP_MODE and files_to_embed:
+        # 平均每檔約 1.6 個片段、每片段三模型共約 5.5 KB；暫存批次與正式索引各一份
+        need = int(len(files_to_embed) * 1.6 * sum(MODEL_DIMS.values()) * 2 * 2) + 200 * 1024 * 1024
+        free = shutil.disk_usage(out_root).free
+        if free < need:
+            raise RuntimeError(f"磁碟空間不足：建立索引約需 {need / 1e9:.1f} GB，目前可用 {free / 1e9:.1f} GB")
 
     pending = out_root / PENDING_DIR
     if pending.exists():
@@ -703,6 +864,10 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
         json.dumps(
             {
                 "models": active_models,
+                "fresh": fresh,
+                "shard": UPDATE_SHARD,
+                "purge": purge_removed,
+                "decode_rules": decode_rules,
                 "embed": files_to_embed,
                 "drop": files_to_drop,
                 "renames": renames,
@@ -727,13 +892,26 @@ def main():
     ap.add_argument("--retry-failed", action="store_true")
     ap.add_argument("--yes", action="store_true", help="非互動模式自動確認一般提示（不包含大量誤刪保護）")
     ap.add_argument("--force-delete", action="store_true", help="非互動模式下強制允許超過閾值的大量移除或重算")
+    ap.add_argument("--purge-removed", action="store_true", help="清除已從音匣移除的音效庫索引")
     args = ap.parse_args()
 
     out_root = HERE / args.out
     if args.backfill == "clap2":
         _run_backfill_clap2(out_root)
     elif args.update:
-        _run_update(out_root, auto_yes=args.yes, retry_failed=args.retry_failed, force_delete=args.force_delete)
+        try:
+            _run_update(
+                out_root,
+                auto_yes=args.yes,
+                retry_failed=args.retry_failed,
+                force_delete=args.force_delete,
+                purge_removed=args.purge_removed,
+            )
+        except (Exception, SystemExit) as ex:
+            if APP_MODE:
+                msg = str(ex).removeprefix("[錯誤] ")
+                _write_status(out_root, "error", msg, error=msg)
+            raise
     else:
         ap.error("請指定 --backfill clap2 或 --update")
 

@@ -274,7 +274,7 @@ public partial class MainWindow
             item.AiConsensus = h.Consensus;
             item.AiTagText = FormatAiTag(h);
 
-            item.AiRelPathText = !string.IsNullOrWhiteSpace(h.RelPath) ? h.RelPath : row.Dir;
+            item.AiRelPathText = !string.IsNullOrWhiteSpace(h.RelPath) ? h.RelPath.TrimStart('@') : row.Dir;
             item.AiBestClipText = (h.Start is double s && h.End is double e && e > s)
                 ? Lang.T($"最佳段 {FormatShortSec(s)}–{FormatShortSec(e)}")
                 : "";

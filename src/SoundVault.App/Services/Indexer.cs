@@ -399,6 +399,10 @@ public sealed class Indexer
             Log.Info("波形", $"补齐取消，已完成 {done}/{pending}");
             return done;
         }
+        finally
+        {
+            Log.EndBeat();
+        }
 
         Log.Info("波形", $"补齐完成 共={pending} 成功={ok} 失败={failed} 用时={sw.ElapsedMilliseconds}ms");
         return done;

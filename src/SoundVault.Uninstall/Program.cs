@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using SoundVault.Setup;
 
 namespace SoundVault.Uninstall;
 
@@ -8,7 +9,8 @@ namespace SoundVault.Uninstall;
 /// 音匣卸载器（独立小程序，几十 KB）。
 ///
 /// 以前卸载器是"把 127 MB 的安装包复制一份改名成 卸载 音匣.exe"，光卸载器就比主程序还大。
-/// 现在改成这个独立项目：只做四件事 —— 结束进程、删快捷方式、删注册表、删目录。
+/// 现在改成这个独立项目：只做三件事 —— 删快捷方式、删注册表、删音匣自己的文件（照 manifest.json）。
+/// 音匣还开着就请用户先关，不强制结束；data\ 与用户放进来的文件一律保留。
 ///
 /// 用法：
 ///   卸载 音匣.exe                  → 弹确认框
@@ -26,88 +28,119 @@ internal static class Program
         var silent = args.Any(a => a.Equals("--yes", StringComparison.OrdinalIgnoreCase));
         var dir = ReadArg(args, "--dir") ?? AppContext.BaseDirectory.TrimEnd('\\');
 
+        const string title = "解除安裝 音匣 SoundVault";
+
+        if (!LooksLikeInstallDir(dir))
+        {
+            if (!silent)
+                MessageBox(IntPtr.Zero, $"這個位置看起來不是音匣的安裝資料夾，為了安全沒有刪除：\n\n{dir}", title, 0x00000030);
+            return Abort(2, "not-install-dir", dir);
+        }
+
+        // 可攜版的資料和程式在同一個資料夾，由使用者自己決定整個刪掉
+        if (File.Exists(Path.Combine(dir, InstallLayout.PortableMarker)))
+        {
+            if (!silent)
+                MessageBox(IntPtr.Zero, $"這是可攜版，不需要解除安裝。\n\n確定不再使用時，直接刪除整個資料夾即可（設定與索引也在裡面）：\n\n{dir}", title, 0x00000040);
+            return Abort(4, "portable", dir);
+        }
+
         if (!silent)
         {
             var answer = MessageBox(IntPtr.Zero,
-                $"要从这台电脑上卸载「音匣 SoundVault」吗？\n\n安装位置：{dir}\n\n" +
-                "只会删掉程序本身；你的库、评分、标签和索引（%LOCALAPPDATA%\\SoundVault）会保留。",
-                "卸载 音匣 SoundVault",
+                $"要從這台電腦解除安裝「音匣 SoundVault」嗎？\n\n安裝位置：{dir}\n\n" +
+                "只會移除程式；音效庫設定、評分、標籤、收藏與索引都會保留。",
+                title,
                 0x00000004 /* MB_YESNO */ | 0x00000040 /* MB_ICONINFORMATION */);
 
             if (answer != 6 /* IDYES */) return 0;
         }
 
-        if (!LooksLikeInstallDir(dir))
+        // ① 音匣还开着：请用户自己关（可能有没存的东西），静默模式直接放弃
+        while (InstallLayout.RunningFrom(dir) > 0)
         {
-            if (!silent)
-                MessageBox(IntPtr.Zero, $"这个位置看起来不像是音匣的安装目录，为了安全没有删除：\n\n{dir}",
-                    "卸载 音匣 SoundVault", 0x00000030);
+            if (silent) return Abort(3, "app-running", dir);
+
+            if (MessageBox(IntPtr.Zero,
+                    "音匣正在執行，請先退出再按「重試」。\n\n如果關掉視窗後還在系統匣（工作列右下角），請在圖示上按右鍵退出。",
+                    title, 0x00000005 /* MB_RETRYCANCEL */ | 0x00000030) != 4 /* IDRETRY */) return 0;
+        }
+
+        // AI 環境與模型很大，而且可以重新下載：另外問，預設保留。由目前的使用者自己刪，不交給提權後的程序（可能是另一個帳號）
+        var aiFolders = silent ? new List<string>() : InstallLayout.AiDownloadedFolders(InstallLayout.AiDir(null));
+        if (aiFolders.Count > 0)
+        {
+            long bytes = 0;
+            foreach (var folder in aiFolders)
+                try { bytes += new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length); } catch { }
+
+            if (MessageBox(IntPtr.Zero,
+                    $"要一併刪除 AI 執行環境與模型嗎？可以空出約 {bytes / 1e9:0.0} GB。\n\n" +
+                    "以後要用時需要重新下載。已建立的 AI 索引會保留。\n\n" + string.Join("\n", aiFolders),
+                    title, 0x00000004 /* MB_YESNO */ | 0x00000020 /* MB_ICONQUESTION */ | 0x00000100 /* 預設「否」*/) != 6)
+                aiFolders.Clear();
+        }
+
+        // 装在 Program Files 这类受保护的位置：要管理员权限才删得动，换成提权的自己来做
+        if (!CanWriteTo(dir) && !args.Contains("--elevated"))
+        {
             try
             {
-                File.WriteAllText(Path.Combine(Path.GetTempPath(), "sv-uninstall.txt"),
-                    $"ABORT not-install-dir dir={dir}{Environment.NewLine}");
+                using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath ?? "", $"--yes --elevated --dir \"{dir}\"")
+                { UseShellExecute = true, Verb = "runas" });
+                p?.WaitForExit();
+                if (p?.ExitCode == 0)
+                    foreach (var folder in aiFolders) Try(new List<string>(), () => Directory.Delete(folder, recursive: true));
+                if (!silent)
+                    MessageBox(IntPtr.Zero, p?.ExitCode == 0 ? "已解除安裝。" : "解除安裝沒有完成，請重試。", title, 0x00000040);
+                return p?.ExitCode ?? 1;
             }
-            catch { }
-
-            return 2;
+            catch
+            {
+                if (!silent) MessageBox(IntPtr.Zero, "沒有取得系統管理員權限，音匣沒有被移除。", title, 0x00000030);
+                return Abort(5, "no-permission", dir);
+            }
         }
 
         var errors = new List<string>();
 
-        // ① 主程序还开着就请它退出（否则文件被占用删不掉）
-        foreach (var p in Process.GetProcesses())
-        {
-            try
-            {
-                if (p.ProcessName is "音匣" or "SoundVault.App")
-                {
-                    p.Kill(entireProcessTree: true);
-                    p.WaitForExit(3000);
-                }
-            }
-            catch (Exception ex) { errors.Add("结束进程：" + ex.Message); }
-        }
-
-        // ② 快捷方式
-        Try(errors, () => DeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppLinkName)));
-        Try(errors, () => DeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), AppLinkName)));
-        Try(errors, () =>
-        {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "音匣 SoundVault");
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
-        });
-
-        // ③ 注册表（只在 InstallLocation 指向本目录时才删，避免误删别的安装）
+        // ② 快捷方式与 ③ 注册表：只在登记的位置就是本目录（或没有登记）时才删，别动到另一份安装
+        var registered = "";
         Try(errors, () =>
         {
             using var key = Registry.CurrentUser.OpenSubKey(UninstallKey);
-            var loc = key?.GetValue("InstallLocation") as string ?? "";
-
-            if (loc.Length == 0 || string.Equals(loc.TrimEnd('\\'), dir, StringComparison.OrdinalIgnoreCase))
-                Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false);
+            registered = key?.GetValue("InstallLocation") as string ?? "";
         });
 
-        // ④ 删目录：先删自己以外的东西，再让 cmd 删掉整个目录（卸载器自己在被删名单里）
-        var self = Environment.ProcessPath ?? "";
-
-        Try(errors, () =>
+        if (registered.Length == 0 || InstallLayout.SameDir(registered, dir))
         {
-            if (!Directory.Exists(dir)) return;
-
-            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            var programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            Try(errors, () => DeleteFile(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), AppLinkName)));
+            Try(errors, () => DeleteFile(Path.Combine(programs, AppLinkName)));
+            Try(errors, () => DeleteFile(Path.Combine(programs, "音匣 SoundVault", AppLinkName)));      // 很旧的版本放在同名文件夹里
+            Try(errors, () =>
             {
-                if (string.Equals(entry, self, StringComparison.OrdinalIgnoreCase)) continue;
+                var folder = Path.Combine(programs, "音匣 SoundVault");
+                if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+            });
+            Try(errors, () => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
+        }
 
-                try
-                {
-                    if (Directory.Exists(entry)) Directory.Delete(entry, recursive: true);
-                    else File.Delete(entry);
-                }
-                catch (Exception ex) { errors.Add(Path.GetFileName(entry) + "：" + ex.Message); }
-            }
-        });
+        // ④ 删程序文件：只删清单里音匣自己的文件；正在运行的自己留到最后交给 cmd
+        var self = Environment.ProcessPath ?? "";
+        var files = InstallLayout.ProgramFiles(dir);
 
-        var leftover = Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any();
+        foreach (var file in files)
+        {
+            if (string.Equals(file, self, StringComparison.OrdinalIgnoreCase)) continue;
+            try { File.Delete(file); }
+            catch (Exception ex) { errors.Add(Path.GetFileName(file) + "：" + ex.Message); }
+        }
+        InstallLayout.RemoveEmptyFolders(dir, files);
+        foreach (var folder in aiFolders) Try(errors, () => Directory.Delete(folder, recursive: true));
+
+        var leftover = Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir)
+            .Any(e => !string.Equals(e, self, StringComparison.OrdinalIgnoreCase));
 
         if (silent)
         {
@@ -121,21 +154,45 @@ internal static class Program
             catch { }
         }
 
-        if (leftover)
-        {
-            // 目录里还有东西（通常是卸载器自己）→ 交给 cmd 延迟删除
-            Try(errors, () => Process.Start(new ProcessStartInfo("cmd.exe",
-                $"/c ping -n 2 127.0.0.1 >nul & rmdir /s /q \"{dir}\"")
-            { CreateNoWindow = true, UseShellExecute = false })?.Dispose());
-        }
-
         if (!silent)
-            MessageBox(IntPtr.Zero, errors.Count == 0
-                ? "已卸载。\n\n你的库与索引保留在 %LOCALAPPDATA%\\SoundVault，需要彻底清空可以手动删除该目录。"
-                : "卸载完成，但有几项没删干净：\n\n" + string.Join("\n", errors.Take(6)),
-                "卸载 音匣 SoundVault", 0x00000040 /* MB_ICONINFORMATION */);
+            MessageBox(IntPtr.Zero, errors.Count > 0
+                    ? "已解除安裝，但有幾項沒有刪除：\n\n" + string.Join("\n", errors.Take(6))
+                    : leftover
+                        ? $"已解除安裝。\n\n資料夾裡還有不屬於音匣程式的檔案，所以保留：\n{dir}"
+                        : "已解除安裝。\n\n評分、標籤與索引保留在 %LOCALAPPDATA%\\SoundVault，需要完全清除時可以自行刪除該資料夾。",
+                title, 0x00000040 /* MB_ICONINFORMATION */);
+
+        // 最后删自己（等到所有卸载窗口都关掉、文件放开为止），再删安装目录：rmdir 不带 /s，只有空目录才删得掉，不会带走用户的文件
+        if (self.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase))
+            Try(errors, () => Process.Start(new ProcessStartInfo("cmd.exe",
+                $"/c (for /l %i in (1,1,120) do @if exist \"{self}\" (ping -n 2 127.0.0.1 >nul & del /f /q \"{self}\")) & rmdir \"{dir}\"")
+            { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() })?.Dispose());
+        else
+            Try(errors, () => { if (Directory.Exists(dir) && !leftover) Directory.Delete(dir); });
 
         return 0;
+    }
+
+    private static int Abort(int code, string reason, string dir)
+    {
+        try
+        {
+            File.WriteAllText(Path.Combine(Path.GetTempPath(), "sv-uninstall.txt"), $"ABORT {reason} dir={dir}{Environment.NewLine}");
+        }
+        catch { }
+        return code;
+    }
+
+    private static bool CanWriteTo(string dir)
+    {
+        try
+        {
+            var probe = Path.Combine(dir, ".sv-probe-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(probe, "x");
+            File.Delete(probe);
+            return true;
+        }
+        catch { return false; }
     }
 
     private static void Try(List<string> errors, Action action)
@@ -183,9 +240,7 @@ internal static class Program
             if (full.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)) return false;
 
             // 必须能找到主程序或主程序集
-            return File.Exists(Path.Combine(full, "音匣.exe"))
-                || File.Exists(Path.Combine(full, "SoundVault.App.dll"))
-                || File.Exists(Path.Combine(full, "SoundVault.App.exe"));
+            return InstallLayout.LooksLikeApp(full);
         }
         catch
         {

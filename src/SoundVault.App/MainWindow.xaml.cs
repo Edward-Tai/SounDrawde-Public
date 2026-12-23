@@ -498,7 +498,7 @@ public partial class MainWindow : Window
 
     internal static void CrashLog(string text)
     {
-        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "sv-crash.txt"), text + "\n", System.Text.Encoding.UTF8); }
+        try { File.AppendAllText(Services.AppPaths.CrashPath, text + "\n", System.Text.Encoding.UTF8); }
         catch { }
     }
 
@@ -1347,10 +1347,47 @@ public partial class MainWindow : Window
 
     private void ShowScanPill(string text)
     {
-        ScanText.Text = text;
-        ScanScale.ScaleX = 0;
-        ScanPill.Visibility = Visibility.Visible;
+        Lang.SetText(ScanHead, text);
+        Lang.SetSkip(ScanText, true);      // 內容含檔名與數字，不可整串轉換；固定字樣在 UpdateScanUi 各自翻譯
+        Lang.SetSkip(ScanMiniText, true);
+        ScanMiniText.Text = Lang.T(text);
+        ScanText.Text = "";
+        _phase = new();
+        SetScanFraction(0);                // 每次重新算，否則補第二個庫時會沿用上一個庫的進度
+        _scanPillShown = true;
+        ApplyScanPillMode();
         if (ScanCancel is not null) ScanCancel.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>進度正在顯示（完整面板或縮小版其中之一）。</summary>
+    private bool _scanPillShown;
+
+    private void ApplyScanPillMode()
+    {
+        ScanPill.Visibility = _scanPillShown && !_store.ScanPillCompact ? Visibility.Visible : Visibility.Collapsed;
+        ScanMini.Visibility = _scanPillShown && _store.ScanPillCompact ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void SetScanFraction(double value)
+    {
+        _scanFraction = value;
+        ScanScale.ScaleX = value;
+        ScanMiniScale.ScaleX = value;
+    }
+
+    private void ScanCompact_Click(object sender, RoutedEventArgs e) => SetScanPillCompact(true);
+
+    private void ScanMini_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        SetScanPillCompact(false);
+    }
+
+    private void SetScanPillCompact(bool compact)
+    {
+        _store.ScanPillCompact = compact;
+        _store.Save();
+        ApplyScanPillMode();
     }
 
     // P1：进度文案。枚举阶段没有总数（Total=0）→ 走"跑马灯"，有总数时显示 已完成/总数 + 剩余时间
@@ -1362,11 +1399,12 @@ public partial class MainWindow : Window
         private string _phase = "";
 
         /// <summary>阶段变了就重置计时，避免把枚举的时间算进解析的 ETA。</summary>
-        public void Touch(string phase)
+        public bool Touch(string phase)
         {
-            if (phase == _phase) return;
+            if (phase == _phase) return false;
             _phase = phase;
             _sw.Restart();
+            return true;
         }
 
         public TimeSpan Elapsed => _sw.Elapsed;
@@ -1378,12 +1416,17 @@ public partial class MainWindow : Window
 
     private void UpdateScanUi(ScanProgress p)
     {
-        if (ScanPill.Visibility != Visibility.Visible) return;
+        if (!_scanPillShown) return;
 
-        _phase.Touch(p.Phase);
+        bool peaks = p.Phase is "正在补齐波形" or "正在继续补齐波形";
+        if (_phase.Touch(p.Phase) && (peaks || p.Phase == "正在枚举文件")) _scanFraction = 0;   // 開始補波形，或開始掃下一個庫
 
         double frac;
-        if (p.Total > 0)
+        if (peaks)
+        {
+            frac = p.Fraction;      // 補波形是獨立一段，百分比直接對應 已完成／總數
+        }
+        else if (p.Total > 0)
         {
             frac = 0.08 + 0.88 * p.Fraction;
         }
@@ -1395,11 +1438,11 @@ public partial class MainWindow : Window
         }
 
         if (frac < _scanFraction) frac = _scanFraction;   // 永不回退
-        _scanFraction = frac;
-        ScanScale.ScaleX = frac;
+        SetScanFraction(frac);
+        ScanMiniText.Text = $"{Lang.T(peaks ? "补齐波形图" : "正在建立索引…")} {frac * 100:0}%";
 
         // 第一行：在做什么 + 能不能继续操作（补波形是后台活，要明确告诉用户）
-        ScanHead.Text = p.Phase switch
+        Lang.SetText(ScanHead, p.Phase switch
         {
             "正在补齐波形" => "正在补齐波形图，您可以继续操作",
             "正在继续补齐波形" => "继续补齐波形图（接着上次的进度），您可以继续操作",
@@ -1410,7 +1453,7 @@ public partial class MainWindow : Window
             "正在写入索引" => "正在写入索引…",
             "完成" => "完成",
             _ => p.Phase
-        };
+        });
 
         // 第二行：数字 / 百分比 / 剩余时间 / 文件名
         var sb = new System.Text.StringBuilder();
@@ -1419,18 +1462,18 @@ public partial class MainWindow : Window
         {
             sb.Append($"{p.Done:N0} / {p.Total:N0}");
             sb.Append($"　{frac * 100:0}%");
-            if (p.OverallTotal > 0) sb.Append($"（库里 {p.OverallDone * 100 / p.OverallTotal}% 已完成）");
+            if (p.OverallTotal > 0) sb.Append(string.Format(Lang.T("（库里 {0}% 已完成）"), p.OverallDone * 100 / p.OverallTotal));
             if (p.Done > 0 && p.Done < p.Total)
             {
                 double perItem = _phase.Elapsed.TotalMilliseconds / p.Done;
                 double leftMs = perItem * (p.Total - p.Done);
-                if (leftMs >= 1000) sb.Append($"　·　剩余 {FormatLeft(leftMs)}");
+                if (leftMs >= 1000) sb.Append($"　·　{Lang.T("剩余")} {FormatLeft(leftMs)}");
             }
             if (!string.IsNullOrEmpty(p.Current)) sb.Append("　·　" + Shorten(p.Current, 22));
         }
         else if (p.Done > 0)
         {
-            sb.Append($"{p.Done:N0} 个");
+            sb.Append(string.Format(Lang.T("{0} 个文件"), p.Done.ToString("N0")));
         }
 
         ScanText.Text = sb.ToString();
@@ -1439,9 +1482,9 @@ public partial class MainWindow : Window
     private static string FormatLeft(double ms)
     {
         var t = TimeSpan.FromMilliseconds(ms);
-        if (t.TotalSeconds < 60) return $"{t.TotalSeconds:0} 秒";
-        if (t.TotalMinutes < 60) return $"{(int)t.TotalMinutes} 分 {t.Seconds} 秒";
-        return $"{(int)t.TotalHours} 小时 {t.Minutes} 分";
+        if (t.TotalSeconds < 60) return $"{t.TotalSeconds:0} {Lang.T("秒")}";
+        if (t.TotalMinutes < 60) return $"{(int)t.TotalMinutes} {Lang.T("分")} {t.Seconds} {Lang.T("秒")}";
+        return $"{(int)t.TotalHours} {Lang.T("小时")} {t.Minutes} {Lang.T("分")}";
     }
 
     private static string Shorten(string s, int max)
@@ -1456,7 +1499,7 @@ public partial class MainWindow : Window
             _scanCts?.Cancel();
             SoundVault.App.Services.Log.Info("扫描", "用户点了取消");
             if (ScanCancel is not null) ScanCancel.Visibility = Visibility.Collapsed;
-            ScanText.Text = "正在取消…";
+            ScanText.Text = Lang.T("正在取消…");
         }
         catch (Exception ex)
         {
@@ -1468,7 +1511,8 @@ public partial class MainWindow : Window
     {
         _scanPillTimer.Stop();
         if (ScanCancel is not null) ScanCancel.Visibility = Visibility.Collapsed;
-        ScanPill.Visibility = Visibility.Collapsed;
+        _scanPillShown = false;
+        ApplyScanPillMode();
     }
 
     // ── 键盘焦点 ────────────────────────────────────────────

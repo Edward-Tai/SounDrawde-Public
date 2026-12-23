@@ -157,6 +157,8 @@ public sealed class Store
     public double DetailWidth { get; set; } = 320;
     /// <summary>下方播放區面板高度（像素，單機設定，不參與跨機同步）。</summary>
     public double PlayerHeight { get; set; } = 132;
+    /// <summary>掃描／補波形的進度面板縮小到清單底部（單機設定，不參與跨機同步）。</summary>
+    public bool ScanPillCompact { get; set; }
 
     /// <summary>右侧详情栏是否展开（用户点 × 收起后记住，下次不再自动弹）。</summary>
     public bool DetailVisible { get; set; } = true;

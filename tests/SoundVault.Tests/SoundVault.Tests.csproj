@@ -70,6 +70,8 @@
     <!-- 多語言切換與繁體中文（台灣慣用語）轉換 -->
     <Compile Include="..\..\src\SoundVault.App\Services\Lang.cs" Link="Services\Lang.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\AiSidecarClient.cs" Link="Services\AiSidecarClient.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AiEngineConfig.cs" Link="Services\AiEngineConfig.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AiInstaller.cs" Link="Services\AiInstaller.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\AiIndexSyncService.cs" Link="Services\AiIndexSyncService.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\PendingScanQueue.cs" Link="Services\PendingScanQueue.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\GroupFolderResolver.cs" Link="Services\GroupFolderResolver.cs" />
@@ -85,6 +87,10 @@
     <Compile Include="..\..\src\SoundVault.App\Services\ViewTab.cs" Link="Services\ViewTab.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SyncService.cs" Link="Services\SyncService.cs" />
     
+    <!-- 安裝程式：資料夾規則、.NET 下載清單（純邏輯） -->
+    <Compile Include="..\..\src\SoundVault.Setup\InstallLayout.cs" Link="Setup\InstallLayout.cs" />
+    <Compile Include="..\..\src\SoundVault.Setup\DotNetInstaller.cs" Link="Setup\DotNetInstaller.cs" />
+    <Compile Include="..\..\src\SoundVault.Setup\SetupLog.cs" Link="Setup\SetupLog.cs" />
     <!-- 1.0.4.5 LLM 翻译：提示词构造与回复解析（纯函数） -->
     
     <!-- 测试本体 FxTests.cs 由 SDK 默认 glob 自动纳入（和 Program.cs 一样），这里只列被测源码 -->

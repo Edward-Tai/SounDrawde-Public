@@ -2,6 +2,7 @@
 //   dotnet run --project tests\SoundVault.Tests
 // 全通过退出码 0，有失败退出码 1。
 using System.IO;
+using System.Net.Http;
 using SoundVault.App.Models;
 using SoundVault.App.Services;
 
@@ -355,6 +356,9 @@ Console.WriteLine("LlmPrompt");
     void LlmCheck(string name, bool ok, string? detail) => Check(name, ok, detail);
     SoundVault.Tests.LlmPromptTests.Run(LlmCheck);
 }
+// ── 安裝程式：標準／可攜版規則、.NET 下載、解除安裝範圍 ─────────
+Console.WriteLine("Setup");
+SoundVault.Tests.SetupTests.Run((name, ok, detail) => Check(name, ok, detail));
 // ── 多語言與繁體台灣慣用語 ─────────────────────────────────
 Console.WriteLine("Lang");
 {
@@ -2543,6 +2547,47 @@ static void SqliteConnectionClean(string dbPath)
 }
 
 // ── AI 索引跨機同步（防呆檢查 + robocopy 鏡像差異複製）──
+Console.WriteLine("AiEngineConfig");
+{
+    static AiEngineConfig.Library L(string key, string path) => new() { Key = key, Path = path };
+    static string Keys(IEnumerable<AiEngineConfig.Library> libs) => string.Join("|", libs.Select(l => l.Key));
+    var none = Array.Empty<AiEngineConfig.Library>();
+
+    Eq("AI 庫名：用資料夾名、同名加編號、同路徑只算一次", "SFX|Foley|SFX (2)",
+        Keys(AiEngineConfig.AssignKeys(none, new[] { @"D:\SFX", @"D:\Foley\", @"E:\SFX", @"d:\sfx\" })));
+    Eq("AI 庫名：同路徑沿用舊名", "Old",
+        Keys(AiEngineConfig.AssignKeys(new[] { L("Old", @"D:\SFX") }, new[] { @"D:\SFX" })));
+    Eq("AI 庫名：換磁碟機代號仍沿用", "SFX",
+        Keys(AiEngineConfig.AssignKeys(new[] { L("SFX", @"D:\Audio\SFX") }, new[] { @"F:\Audio\SFX" })));
+    Eq("AI 庫名：移除其中一個同名庫，另一個不改名", "SFX (2)",
+        Keys(AiEngineConfig.AssignKeys(new[] { L("SFX", @"D:\SFX"), L("SFX (2)", @"E:\SFX") }, new[] { @"E:\SFX" })));
+    Eq("AI 庫名：磁碟機根目錄", "D", Keys(AiEngineConfig.AssignKeys(none, new[] { @"D:\" })));
+    Eq("AI 庫名：磁碟機根目錄保留反斜線", @"D:\", AiEngineConfig.AssignKeys(none, new[] { @"D:\" })[0].Path);
+
+    string dir = Path.Combine(Path.GetTempPath(), "sv_test_aicfg_" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        AiEngineConfig.Save(dir, new[] { @"D:\音效庫" });
+        string cfg = AiEngineConfig.ConfigPathIn(dir);
+        Check("AI 設定：寫出中文路徑", File.ReadAllText(cfg).Contains("音效庫"));
+        var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(cfg, stamp);
+        AiEngineConfig.Save(dir, new[] { @"D:\音效庫" });
+        Check("AI 設定：內容沒變不重寫", File.GetLastWriteTimeUtc(cfg) == stamp);
+        Check("AI 設定：引擎自帶 config.json 時不管理", AiEngineConfig.IsManaged(dir));
+        File.WriteAllText(Path.Combine(dir, "config.json"), "{}");
+        Check("AI 設定：有 config.json 即沿用", !AiEngineConfig.IsManaged(dir));
+
+        string a = Path.Combine(dir, "a"), b = Path.Combine(dir, "b");
+        Directory.CreateDirectory(a); Directory.CreateDirectory(b);
+        File.WriteAllText(Path.Combine(a, "libraries.json"), "{}");
+        Check("AI 索引格式：目標沒有索引可同步", AiIndexSyncService.IsSameLayout(a, b));
+        File.WriteAllText(Path.Combine(b, "file_stats.json"), "{}");
+        Check("AI 索引格式：多庫不能蓋掉單庫", !AiIndexSyncService.IsSameLayout(a, b));
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+}
+
 Console.WriteLine("AiIndexSyncService");
 {
     string tmpRoot = Path.Combine(Path.GetTempPath(), "sv_test_aisync_" + Guid.NewGuid().ToString("N"));
@@ -2953,6 +2998,138 @@ Console.WriteLine("StereoPeaks");
     Check("StereoPeaks 4 聲道 L > R", qp is not null && qp.Left.All(v => v > 0f) && qp.Right.All(v => v > 0f));
 }
 
+// ── 日誌：卡住監控 ────────────────────────────────────
+Console.WriteLine("Log 卡住監控");
+{
+    bool enabled = Log.Enabled;
+    Log.Enabled = false;                 // 只測判斷，不寫日誌檔
+    var later = DateTime.UtcNow.AddSeconds(60);
+    Log.Beat("wave", "peaks", "a.wav");
+    Check("監控：剛有進度不算卡住", !Log.CheckStuck(DateTime.UtcNow));
+    Check("監控：15 秒沒進度就記錄", Log.CheckStuck(later));
+    Check("監控：同一次卡住只記一筆", !Log.CheckStuck(later.AddMinutes(10)));
+    Log.Beat("wave", "peaks", "b.wav");
+    Check("監控：恢復後再卡住會再記", Log.CheckStuck(later));
+    Log.Beat("wave", "peaks", "c.wav");
+    Log.EndBeat();
+    Check("監控：工作結束後閒置不記錄", !Log.CheckStuck(later.AddHours(8)));
+    Log.Enabled = enabled;
+}
+
+// ── AI 安裝：下載清單、續傳與核對 ────────────────────────
+{
+    string repo = AppContext.BaseDirectory;
+    while (!File.Exists(Path.Combine(repo, "ai-engine", "packages.lock.json"))) repo = Path.GetDirectoryName(repo.TrimEnd('\\'))!;
+    string lockJson = File.ReadAllText(Path.Combine(repo, "ai-engine", "packages.lock.json"));
+    var aiLock = AiPackageLock.Parse(lockJson);
+    Check("AI 清單：顯示卡版與處理器版套件相同", aiLock.Gpu.Select(p => p.Name.Split('-')[0]).SequenceEqual(aiLock.Cpu.Select(p => p.Name.Split('-')[0])));
+    Check("AI 清單：檔名不重複", aiLock.Common.Concat(aiLock.Gpu).Select(p => p.Name).Distinct().Count() == aiLock.Common.Count + aiLock.Gpu.Count);
+    var reqNames = File.ReadAllLines(Path.Combine(repo, "ai-engine", "requirements.txt")).Where(l => l.Contains("==") && !l.StartsWith("pip==")).Count();
+    Check("AI 清單：與 requirements.txt 數量一致", aiLock.Common.Count + aiLock.Gpu.Count == reqNames);
+
+    bool Rejects(string from, string to)
+    {
+        try { AiPackageLock.Parse(lockJson.Replace(from, to)); return false; } catch (InvalidDataException) { return true; }
+    }
+    Check("AI 清單：拒絕非 https", Rejects("https://huggingface.co", "http://huggingface.co"));
+    Check("AI 清單：拒絕跳出模型資料夾", Rejects("\"glap/", "\"../glap/"));
+    Check("AI 清單：拒絕含路徑的檔名", Rejects("\"VC_redist.x64.exe\"", "\"..\\\\VC_redist.x64.exe\""));
+
+    string tmp = Path.Combine(Path.GetTempPath(), "sv-ai-" + Guid.NewGuid().ToString("N")[..8]);
+    try
+    {
+        var data = new byte[1_000_000];
+        new Random(1).NextBytes(data);
+        string Sha(byte[] b) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b)).ToLowerInvariant();
+        var pkg = new AiPackage("a.bin", "https://example.test/a.bin", data.Length, Sha(data));
+        TimeSpan NoDelay(int _) => TimeSpan.Zero;
+
+        // 前兩次傳到一半斷線，第三次續傳完成
+        var server = new FakeDownloadServer(data) { CutAfter = 300_000, Cuts = 2 };
+        string target = Path.Combine(tmp, "dl", "a.bin");
+        await AiInstaller.DownloadAsync(new HttpClient(server), pkg, target, null, default, NoDelay);
+        Check("AI 下載：斷線後續傳內容正確", File.ReadAllBytes(target).AsSpan().SequenceEqual(data));
+        Check("AI 下載：從斷點續傳", server.Offsets.SequenceEqual(new long[] { 0, 300_000, 600_000 }));
+        Check("AI 下載：不留 .part", !File.Exists(target + ".part"));
+
+        // 伺服器不支援續傳：從頭下載，不會接錯
+        string t2 = Path.Combine(tmp, "b.bin");
+        File.WriteAllBytes(t2 + ".part", new byte[1234]);
+        await AiInstaller.DownloadAsync(new HttpClient(new FakeDownloadServer(data) { NoRange = true }), pkg, t2, null, default, NoDelay);
+        Check("AI 下載：不支援續傳時重新下載", File.ReadAllBytes(t2).AsSpan().SequenceEqual(data));
+
+        // 半成品損壞：核對不符後自動重抓一次
+        string t3 = Path.Combine(tmp, "c.bin");
+        File.WriteAllBytes(t3 + ".part", new byte[500_000]);
+        await AiInstaller.DownloadAsync(new HttpClient(new FakeDownloadServer(data)), pkg, t3, null, default, NoDelay);
+        Check("AI 下載：損壞的半成品會重抓", File.ReadAllBytes(t3).AsSpan().SequenceEqual(data));
+
+        async Task<string> Fails(FakeDownloadServer s, AiPackage p, string name)
+        {
+            try { await AiInstaller.DownloadAsync(new HttpClient(s), p, Path.Combine(tmp, name), null, default, NoDelay); return ""; }
+            catch (Exception ex) { return ex.GetType().Name; }
+        }
+        var tampered = (byte[])data.Clone();
+        tampered[5] ^= 1;
+        Check("AI 下載：內容被竄改就不使用", await Fails(new FakeDownloadServer(tampered), pkg, "d.bin") == nameof(InvalidDataException) && !File.Exists(Path.Combine(tmp, "d.bin")));
+        Check("AI 下載：檔案過大就不使用", await Fails(new FakeDownloadServer(data.Concat(new byte[9]).ToArray()), pkg, "e.bin") == nameof(InvalidDataException));
+        var gone = new FakeDownloadServer(data) { Status = System.Net.HttpStatusCode.NotFound };
+        Check("AI 下載：404 不重試", await Fails(gone, pkg, "f.bin") == nameof(HttpRequestException) && gone.Offsets.Count == 1);
+        var busy = new FakeDownloadServer(data) { Status = System.Net.HttpStatusCode.ServiceUnavailable };
+        Check("AI 下載：503 重試有上限", await Fails(busy, pkg, "g.bin") == nameof(HttpRequestException) && busy.Offsets.Count == 6);
+
+        // 安裝狀態與引擎尋找
+        string app = Path.Combine(tmp, "app"), eng = Path.Combine(app, "ai-engine"), aiDir = Path.Combine(app, "data", "ai");
+        Directory.CreateDirectory(eng);
+        Check("AI 安裝：沒有隨附引擎時不提供", AiInstaller.TryCreate(app, aiDir) is null);
+        File.WriteAllText(Path.Combine(eng, "server.py"), "");
+        File.WriteAllText(Path.Combine(eng, "packages.lock.json"), lockJson);
+        var inst = AiInstaller.TryCreate(app, aiDir)!;
+        Check("AI 安裝：全新電腦", inst is { IsInstalled: false, Resumable: false });
+        var (dl, disk) = inst.Remaining(true, false);
+        Check("AI 安裝：下載量與空間", dl == new[] { aiLock.Python }.Concat(aiLock.Common).Concat(aiLock.Gpu).Concat(aiLock.Models).Sum(p => p.Size) && disk > dl);
+        Check("AI 安裝：處理器版下載較少", inst.Remaining(false, false).Download < dl);
+
+        foreach (bool g in new[] { true, false })
+        {
+            var (needDl, needDisk) = inst.Remaining(g, true);
+            Check($"AI 安裝：安裝程式顯示的大小與清單一致 gpu={g}",
+                Math.Abs(needDl / 1e9 - SoundVault.Setup.InstallLayout.AiDownloadGb(g)) < 0.1
+                && Math.Abs(needDisk / 1e9 - SoundVault.Setup.InstallLayout.AiDiskGb(g)) < 0.15);
+        }
+
+        var rt = inst.Runtime;
+        Directory.CreateDirectory(Path.GetDirectoryName(rt.PythonExe)!);
+        File.WriteAllText(rt.PythonExe, "");
+        Check("AI 安裝：裝到一半（沒有標記）視為未安裝", !rt.IsUsable && inst.Remaining(true, false).Download == dl);
+        rt.WriteMarker(new AiRuntime.Marker { Version = aiLock.Version, Gpu = true });
+        Check("AI 安裝：套件裝好後只剩模型", inst.Remaining(true, false).Download == aiLock.Models.Sum(p => p.Size));
+        Check("AI 安裝：還沒檢查過不啟動引擎", AiSidecarClient.DiscoverEngineDir(eng, rt) != eng);
+        rt.WriteMarker(new AiRuntime.Marker { Version = aiLock.Version, Gpu = true, Verified = true });
+        Check("AI 安裝：缺模型不算完成", !inst.IsInstalled);
+        foreach (var m in aiLock.Models)
+        {
+            string p = Path.Combine(rt.ModelsDir, m.Path!.Replace('/', '\\'));
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            if (m.Size < 10_000_000) { using var fs = File.Create(p); fs.SetLength(m.Size); }
+        }
+        long left = aiLock.Models.Where(m => m.Size >= 10_000_000).Sum(m => m.Size);
+        Check("AI 安裝：已下載的模型不重算", inst.Remaining(true, false).Download == left && !inst.IsInstalled);
+        Check("AI 安裝：檢查通過後找得到引擎", AiSidecarClient.DiscoverEngineDir(eng, rt) == eng);
+        File.WriteAllText(Path.Combine(eng, "config.json"), "{}");
+        Check("AI 安裝：引擎自帶設定（開發機）不提供安裝", AiInstaller.TryCreate(app, aiDir) is null);
+
+        Directory.CreateDirectory(Path.Combine(aiDir, "index"));
+        Check("AI 移除：只列可重新下載的資料夾，不含索引", SoundVault.Setup.InstallLayout.HasAi(aiDir)
+            && string.Join("|", SoundVault.Setup.InstallLayout.AiDownloadedFolders(aiDir).Select(Path.GetFileName)) == "runtime|models");
+
+        var env = new Dictionary<string, string?> { ["PYTHONPATH"] = "x", ["HF_HOME"] = "y" };
+        rt.ApplyEnvironment(env, forceCpu: true);
+        Check("AI 環境：不受使用者的 Python 設定影響", !env.ContainsKey("PYTHONPATH") && env["HF_HOME"]!.StartsWith(aiDir) && env["CUDA_VISIBLE_DEVICES"] == "-1");
+    }
+    finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true); }
+}
+
 Console.WriteLine($"通过 {pass}，失败 {fail}");
 if (fail > 0)
 {
@@ -2962,6 +3139,30 @@ if (fail > 0)
     return 1;
 }
 return 0;
+
+sealed class FakeDownloadServer(byte[] data) : HttpMessageHandler
+{
+    public int CutAfter, Cuts;
+    public bool NoRange;
+    public System.Net.HttpStatusCode? Status;
+    public readonly List<long> Offsets = new();
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        long from = NoRange ? 0 : request.Headers.Range?.Ranges.First().From ?? 0;
+        Offsets.Add(from);
+        if (Status is { } status) return Task.FromResult(new HttpResponseMessage(status) { RequestMessage = request, Content = new ByteArrayContent([]) });
+
+        int len = data.Length - (int)from;
+        if (Cuts > 0) { Cuts--; len = Math.Min(len, CutAfter); }
+        var resp = new HttpResponseMessage(from > 0 ? System.Net.HttpStatusCode.PartialContent : System.Net.HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(data, (int)from, len)
+        };
+        if (from > 0) resp.Content.Headers.ContentRange = new(from, data.Length - 1, data.Length);
+        return Task.FromResult(resp);
+    }
+}
 
 sealed class TestSampleSource : NAudio.Wave.ISampleProvider
 {

@@ -7,7 +7,7 @@ namespace SoundVault.Setup;
 ///
 /// 不依赖 PATH、不调外部命令：直接看安装目录
 /// `%ProgramFiles%\dotnet\shared\Microsoft.WindowsDesktop.App\&lt;版本&gt;`，
-/// 主版本 ≥ 10 就算满足（也认 32 位 Program Files，照顾少数机器）。
+/// 主版本 ≥ 10 就算满足。音匣是 x64 程序，只认 x64 的运行时（32 位的装了也用不上）。
 /// </summary>
 internal static class DotNetRuntime
 {
@@ -15,11 +15,13 @@ internal static class DotNetRuntime
 
     public static bool IsDesktopRuntimeInstalled(out string detail)
     {
-        var roots = new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
-        };
+        // 測試用：SV_SETUP_DOTNET_ROOT 指到別的資料夾，就能模擬沒有 .NET 的電腦
+        var custom = Environment.GetEnvironmentVariable("SV_SETUP_DOTNET_ROOT");
+        var dotnet = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+        if (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+            dotnet = Path.Combine(dotnet, "x64");      // ARM 版 Windows 的 x64 執行環境放在這裡
+
+        var roots = new[] { string.IsNullOrWhiteSpace(custom) ? dotnet : custom };
 
         var seen = new List<string>();
 
@@ -27,14 +29,14 @@ internal static class DotNetRuntime
         {
             if (string.IsNullOrWhiteSpace(root)) continue;
 
-            var shared = Path.Combine(root, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
+            var shared = Path.Combine(root, "shared", "Microsoft.WindowsDesktop.App");
             if (!Directory.Exists(shared)) continue;
 
             foreach (var dir in Directory.GetDirectories(shared))
             {
                 var name = Path.GetFileName(dir);
 
-                if (name.Length > 0 && name[0] != '0' && Directory.Exists(dir))
+                if (name.Length > 0 && Directory.EnumerateFiles(dir).Any())
                 {
                     var major = int.TryParse(name.Split('.')[0], out var m) ? m : 0;
                     if (major >= RequiredMajor)
