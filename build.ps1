@@ -3,7 +3,7 @@
 # 用法：  .\build.ps1 -Version 1.0.4.4
 #         .\build.ps1 -Version 1.0.4.4 -SkipInstaller
 param(
-    [string]$Version = "1.0.1",
+    [string]$Version = "1.1",
     [switch]$SkipInstaller,
     [switch]$SkipTests
 )

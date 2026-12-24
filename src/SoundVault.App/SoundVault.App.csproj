@@ -9,7 +9,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.1</Version>
     <Product>聲淵</Product>
     <AssemblyTitle>聲淵</AssemblyTitle>
       <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>

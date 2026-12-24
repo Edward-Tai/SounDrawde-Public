@@ -103,7 +103,7 @@
                 </StackPanel>
 
                 <StackPanel VerticalAlignment="Bottom" Margin="18,0,0,16">
-                    <TextBlock x:Name="SideVersion" Text="v1.0.1" FontSize="{DynamicResource FontCardMeta}" Foreground="#CCFFFFFF"/>
+                    <TextBlock x:Name="SideVersion" Text="v1.1" FontSize="{DynamicResource FontCardMeta}" Foreground="#CCFFFFFF"/>
                     <TextBlock Text="本機音效庫管理工具" FontSize="{DynamicResource FontCardMeta}" Foreground="#99FFFFFF" Margin="0,2,0,0"/>
                 </StackPanel>
             </Grid>

@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.1</Version>
+    <Version>1.1</Version>
     <Product>聲淵 安裝程式</Product>
     <AssemblyName>聲淵安裝程式</AssemblyName>
     <RootNamespace>SoundVault.Setup</RootNamespace>

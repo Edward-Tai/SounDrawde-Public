@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>false</UseWPF>
     <ApplicationIcon>..\SoundVault.Setup\Assets\app.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.1</Version>
     <Product>聲淵 解除安裝</Product>
     <AssemblyName>解除安裝</AssemblyName>
     <RootNamespace>SoundVault.Uninstall</RootNamespace>
