@@ -117,7 +117,7 @@ public partial class DuplicateDialog : Window
     private readonly Func<Task<AiSidecarClient?>> _ensureAi;
     private readonly Action<string> _onPlay;
     private readonly Action _onStop;
-    private readonly Action<IReadOnlyList<string>> _onPathsRemoved;
+    private readonly Action<IReadOnlyList<string>, IReadOnlyDictionary<string, string>> _onPathsRemoved;
 
     private readonly ObservableCollection<GroupVm> _groups = new();
     private CancellationTokenSource? _cts;
@@ -135,7 +135,7 @@ public partial class DuplicateDialog : Window
         Func<Task<AiSidecarClient?>> ensureAi,
         Action<string> onPlay,
         Action onStop,
-        Action<IReadOnlyList<string>> onPathsRemoved)
+        Action<IReadOnlyList<string>, IReadOnlyDictionary<string, string>> onPathsRemoved)
     {
         InitializeComponent();
 
@@ -579,13 +579,15 @@ public partial class DuplicateDialog : Window
 
         var removed = new List<string>();
         var failed = new List<(string Path, string Error)>();
+        var keepOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // 副本 → 保留檔
         await Task.Run(() =>
         {
             int done = 0, reported = 0;
             foreach (var (keep, copies, exact) in work)
             {
                 if (ct.IsCancellationRequested) break;
-                var (rem, fail) = DuplicateFinder.RemoveCopies(keep, copies, exact, scannedAt, remove);
+                var (rem, fail, keeper) = DuplicateFinder.RemoveCopies(keep, copies, exact, scannedAt, remove);
+                if (keeper is not null) foreach (var p in rem) keepOf[p] = keeper;
                 removed.AddRange(rem);
                 failed.AddRange(fail);
                 done += copies.Count;
@@ -601,7 +603,7 @@ public partial class DuplicateDialog : Window
         if (removed.Count > 0)
         {
             var removedSet = new HashSet<string>(removed, StringComparer.OrdinalIgnoreCase);
-            _onPathsRemoved(removed);
+            _onPathsRemoved(removed, DuplicateFinder.ResolveKeepers(keepOf));
 
             // 大量移除時先解除綁定，避免清單逐筆重排
             GroupList.ItemsSource = null;

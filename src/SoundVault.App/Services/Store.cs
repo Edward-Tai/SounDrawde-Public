@@ -412,6 +412,53 @@ public sealed class Store
         return changed;
     }
 
+    /// <summary>
+    /// 清理重複副本後，把副本名下的資料併到保留檔（副本路徑 → 保留檔路徑），不覆蓋保留檔原有的資料：
+    /// 收藏與群組改指到保留檔、評分取較高、播放時間取較新、效果鏈以保留檔為準。
+    /// 群組的排除清單不轉移，否則保留檔會從群組消失。不會自行存檔，由呼叫端決定。
+    /// </summary>
+    /// <returns>實際收到資料的保留檔。</returns>
+    public HashSet<string> MergePaths(IReadOnlyDictionary<string, string> keepOf)
+    {
+        var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (keepOf.Count == 0) return touched;
+
+        void MergeDict<T>(Dictionary<string, T> dict, Func<T, T, T> pick)
+        {
+            foreach (var old in dict.Keys.Where(keepOf.ContainsKey).ToList())
+            {
+                string keep = keepOf[old];
+                T val = dict[old];
+                dict.Remove(old);
+                dict[keep] = dict.TryGetValue(keep, out var cur) ? pick(cur, val) : val;
+                touched.Add(keep);
+            }
+        }
+
+        void MergeList(List<string> list)
+        {
+            var hits = list.Where(keepOf.ContainsKey).Select(p => keepOf[p]).ToList();
+            if (hits.Count == 0) return;
+            RenameMatcher.MigratePathList(list, keepOf, null);
+            touched.UnionWith(hits);
+        }
+
+        MergeDict(Assets, (cur, old) => new UserAsset
+        {
+            Rating = Math.Max(cur.Rating, old.Rating),
+            Favorite = cur.Favorite || old.Favorite
+        });
+        MergeDict(PlayedAt, Math.Max);
+        MergeDict(FxChains, (cur, _) => cur);
+        MergeDict(FavAddedAt, (cur, _) => cur);
+
+        foreach (var c in Collections) MergeList(c.Paths);
+        foreach (var f in FavFolders) MergeList(f.Paths);
+        MergeList(FavRootPaths);
+        MergeList(AccentFavorites);
+        return touched;
+    }
+
     /// <summary>记一笔播放/使用时间，并把表裁到 2000 条以内。</summary>
     public void Touch(string path)
     {

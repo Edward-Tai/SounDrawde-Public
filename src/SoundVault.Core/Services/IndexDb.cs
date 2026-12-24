@@ -635,7 +635,8 @@ public sealed class IndexDb : IDisposable
     }
 
     /// <summary>批次從索引庫與附屬資料表移除指定檔案路徑（不刪除磁碟檔案）。</summary>
-    public void RemovePaths(IEnumerable<string> paths)
+    /// <param name="keepOf">清理重複副本時的「副本 → 保留檔」對照；有對應者先把標籤併到保留檔再移除。</param>
+    public void RemovePaths(IEnumerable<string> paths, IReadOnlyDictionary<string, string>? keepOf = null)
     {
         var list = paths.Where(p => !string.IsNullOrWhiteSpace(p))
                         .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -648,15 +649,18 @@ public sealed class IndexDb : IDisposable
             using var cmd = _cn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText =
+                "INSERT OR IGNORE INTO asset_tags(path, tag_id) SELECT $k, tag_id FROM asset_tags WHERE path=$p AND $k IS NOT NULL; " +
                 "DELETE FROM files WHERE path=$p; " +
                 "DELETE FROM asset_tags WHERE path=$p; " +
                 "DELETE FROM file_meta WHERE path=$p; " +
                 "DELETE FROM emb WHERE path=$p; " +
                 "DELETE FROM emb_queue WHERE path=$p;";
             var pp = cmd.Parameters.Add("$p", SqliteType.Text);
+            var pk = cmd.Parameters.Add("$k", SqliteType.Text);
             foreach (var p in list)
             {
                 pp.Value = p;
+                pk.Value = keepOf is not null && keepOf.TryGetValue(p, out var keep) ? keep : DBNull.Value;
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();

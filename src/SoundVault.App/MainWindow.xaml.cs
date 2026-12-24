@@ -1112,7 +1112,11 @@ public partial class MainWindow : Window
 
         RefreshLibraryCounts(libRoot);
         // 索引完全沒變就保留整庫共用清單：啟動掃描多半是零變更，重建一次要卡 2.5–3.5 秒
-        if (change + result.Restored > 0) BumpDataVersion();
+        if (change + result.Restored > 0)
+        {
+            BumpDataVersion();
+            RefreshGroupsAndFavorites();
+        }
 
         if (change > 0)
         {
@@ -4026,9 +4030,11 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
             async () => await EnsureAiReadyAsync() ? _aiClient : null,
             path => _audio.Play(path, loop: false),
             () => _audio.Stop(30),
-            removed =>
+            (removed, keepOf) =>
             {
-                _db.RemovePaths(removed);
+                _db.RemovePaths(removed, keepOf);
+                var merged = _store.MergePaths(keepOf);
+                if (merged.Count > 0) _store.Save();
                 var set = new HashSet<string>(removed, StringComparer.OrdinalIgnoreCase);
                 _all.RemoveAll(a => set.Contains(a.FilePath));
                 var remainView = _view.Where(a => !set.Contains(a.FilePath)).ToList();
@@ -4050,11 +4056,76 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
                     SyncSidebarSearchHits();
                 }
                 RebuildSidebar();
+                RefreshMergedKeepers(keepOf);
                 ShowToast($"已清理 {removed.Count} 条重复记录");
             })
         { Owner = this };
 
         dlg.ShowDialog();
+    }
+
+    /// <summary>副本的收藏、評分、標籤併到保留檔後，更新已載入的項目與收藏／群組畫面。</summary>
+    private void RefreshMergedKeepers(IReadOnlyDictionary<string, string> keepOf)
+    {
+        if (_db is null || keepOf.Count == 0) return;
+
+        var keepers = new HashSet<string>(keepOf.Values, StringComparer.OrdinalIgnoreCase);
+        var tags = _db.TagsByPath(keepers);
+        void Sync(AssetItem a)
+        {
+            if (!keepers.Contains(a.FilePath)) return;
+            if (_store.Assets.TryGetValue(a.FilePath, out var ua)) { a.Rating = ua.Rating; a.IsFavorite = ua.Favorite; }
+            if (tags.TryGetValue(a.FilePath, out var list)) a.SetTags(list);
+        }
+        foreach (var a in _all) Sync(a);
+        if (_detailItem is { } d)
+        {
+            Sync(d);
+            if (keepers.Contains(d.FilePath)) ShowDetail(d);
+        }
+        // 目錄區的資料夾數量與結構也要跟著扣掉已清理的副本
+        foreach (var root in _libs.Keys.ToList()) RefreshLibraryCounts(root);
+        RefreshGroupsAndFavorites();
+    }
+
+    /// <summary>
+    /// 索引內容變動後（掃描、清理副本）立即更新群組與收藏的左欄列表，以及正在看的群組／收藏畫面；左欄保留原本的選取。
+    /// 搜尋中的內容由搜尋流程自行重載，這裡只更新左欄。
+    /// </summary>
+    private void RefreshGroupsAndFavorites()
+    {
+        string? groupKey = (CollectionList.SelectedItem as CollectionItem)?.ExpandKey;
+        string? favKey = (FavList.SelectedItem as FavRow)?.ExpandKey;
+        bool old = _suppressSidebar;
+        _suppressSidebar = true;
+        try
+        {
+            RefreshCollections();
+            BuildFavTree();
+            if (groupKey is not null) CollectionList.SelectedItem = _collections.FirstOrDefault(c => c.ExpandKey == groupKey);
+            if (favKey is not null) FavList.SelectedItem = _favRows.FirstOrDefault(r => r.ExpandKey == favKey);
+        }
+        finally { _suppressSidebar = old; }
+
+        if (IsSearchActive) return;
+        if (_viewKind == ViewKind.Favorites)
+        {
+            InvalidateViewSig();
+            if (_currentFavFolder is not null && _store.FavFolders.Contains(_currentFavFolder))
+                LoadFavoritesView(_currentFavFolder.Paths, _currentFavFolder.Name, _currentFavFolder.Folders);
+            else
+                LoadFavoritesView();
+        }
+        else if (_viewKind == ViewKind.Collection && _currentCollection is { } col)
+        {
+            InvalidateViewSig();
+            LoadCollectionView(col, _collectionDir);
+        }
+        else if (_viewKind == ViewKind.Groups)
+        {
+            InvalidateViewSig();
+            ShowGroupsLanding();
+        }
     }
 
     /// <summary>置顶时把设置按钮点亮，免得"为什么它老在最上面"。</summary>

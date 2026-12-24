@@ -212,7 +212,8 @@ public static class DuplicateFinder
     /// 掃描後變動過的檔案一律不刪、也不當作保留檔。
     /// </summary>
     /// <param name="exact">完全重複的組別另外核對檔案大小。</param>
-    public static (List<string> Removed, List<(string Path, string Error)> Failed) RemoveCopies(
+    /// <returns>Keeper 是實際開啟確認過的保留檔；沒有可用的保留檔時為 null。</returns>
+    public static (List<string> Removed, List<(string Path, string Error)> Failed, string? Keeper) RemoveCopies(
         IReadOnlyList<DuplicateEntry> keepers,
         IReadOnlyList<DuplicateEntry> copies,
         bool exact,
@@ -226,12 +227,13 @@ public static class DuplicateFinder
             fi.LastWriteTimeUtc <= scannedAtUtc && (!exact || fi.Length == e.SizeBytes);
 
         FileStream? hold = null;
+        string? keeper = null;
         foreach (var k in keepers)
         {
             try
             {
                 var fs = new FileStream(k.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                if (Unchanged(k, new FileInfo(k.Path))) { hold = fs; break; }
+                if (Unchanged(k, new FileInfo(k.Path))) { hold = fs; keeper = k.Path; break; }
                 fs.Dispose();
             }
             catch { }
@@ -260,7 +262,20 @@ public static class DuplicateFinder
                 }
             }
         }
-        return (removed, failed);
+        return (removed, failed, keeper);
+    }
+
+    /// <summary>保留檔自己後來也被當成別組的副本清掉時，一路接到最後真正留下的檔案。</summary>
+    public static Dictionary<string, string> ResolveKeepers(IReadOnlyDictionary<string, string> keepOf)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (copy, first) in keepOf)
+        {
+            string keep = first;
+            for (int i = 0; i < keepOf.Count && keepOf.TryGetValue(keep, out var next); i++) keep = next;
+            map[copy] = keep;
+        }
+        return map;
     }
 
     /// <summary>移到批次資料夾後的位置：保留原本的磁碟與資料夾結構，同名檔案不會互相覆蓋，也看得出原本在哪裡。</summary>

@@ -1864,12 +1864,12 @@ Console.WriteLine("Batch4D_Duplicates");
             var k1 = Mk("k.wav"); var c1 = Mk("c1.wav"); var c2 = Mk("c2.wav");
             var r1 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { c1, c2 }, true, later, DuplicateFinder.DeleteFile);
             Check("RemoveCopies 刪除副本並留下保留檔",
-                r1.Removed.Count == 2 && r1.Failed.Count == 0 && File.Exists(k1.Path) && !File.Exists(c1.Path) && !File.Exists(c2.Path));
+                r1.Removed.Count == 2 && r1.Failed.Count == 0 && r1.Keeper == k1.Path && File.Exists(k1.Path) && !File.Exists(c1.Path) && !File.Exists(c2.Path));
 
             var c3 = Mk("c3.wav");
             var gone = new DuplicateEntry { Path = Path.Combine(dd, "gone.wav"), SizeBytes = 1000 };
             var r2 = DuplicateFinder.RemoveCopies(new[] { gone }, new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
-            Check("RemoveCopies 保留檔不存在時整組不刪", r2.Removed.Count == 0 && r2.Failed.Count == 1 && File.Exists(c3.Path));
+            Check("RemoveCopies 保留檔不存在時整組不刪", r2.Keeper is null && r2.Removed.Count == 0 && r2.Failed.Count == 1 && File.Exists(c3.Path));
             var r3 = DuplicateFinder.RemoveCopies(Array.Empty<DuplicateEntry>(), new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
             Check("RemoveCopies 沒有保留檔時不刪", r3.Removed.Count == 0 && File.Exists(c3.Path));
 
@@ -1880,7 +1880,7 @@ Console.WriteLine("Batch4D_Duplicates");
             var r5 = DuplicateFinder.RemoveCopies(new[] { k1 }, new[] { c3 }, true, DateTime.UtcNow.AddHours(-1), DuplicateFinder.DeleteFile);
             Check("RemoveCopies 掃描後變動過的檔案不刪", r5.Removed.Count == 0 && File.Exists(c3.Path));
             var r6 = DuplicateFinder.RemoveCopies(new[] { gone, k1 }, new[] { c3 }, true, later, DuplicateFinder.DeleteFile);
-            Check("RemoveCopies 改用同組另一份可用的保留檔", r6.Removed.Count == 1 && File.Exists(k1.Path));
+            Check("RemoveCopies 改用同組另一份可用的保留檔，並回報是哪一份", r6.Removed.Count == 1 && r6.Keeper == k1.Path && File.Exists(k1.Path));
 
             // 唯讀檔可刪；刪不掉時要還原唯讀
             var ro = Mk("ro.wav");
@@ -1952,6 +1952,8 @@ Console.WriteLine("Batch4D_Duplicates");
             new FileRow { Path = pA2, Dir = dA2, Name = "y", Size = 5000, Mtime = 1, Peaks = new byte[] { 3, 4 }, Ok = true }
         }, new[] { pA, pA2 });
         db.AddTag(pA, "測試標籤");
+        db.AddTag(pA, "共同標籤");
+        db.AddTag(pA2, "共同標籤");
         db.SetMeta(pA, "FOLEY", "PROP", "描述A");
 
         var scoped = db.FilesForDuplicateCheck(dA);
@@ -1962,6 +1964,43 @@ Console.WriteLine("Batch4D_Duplicates");
         Eq("RemovePaths 保留 pA2", 1, db.FilesByPaths(new[] { pA2 }).Count);
         Eq("RemovePaths 清除 asset_tags", 0, db.PathsWithTag("測試標籤").Count);
         Check("RemovePaths 清除 file_meta", db.GetMeta(pA).Desc == "");
+
+        // 清理副本時把資料併到保留檔
+        string pB = Path.Combine(dA, "z.wav");
+        db.ApplyScan(lib, new[] { new FileRow { Path = pB, Dir = dA, Name = "z", Size = 5000, Mtime = 1, Ok = true } }, new[] { pA2, pB });
+        db.AddTag(pB, "副本標籤");
+        db.AddTag(pB, "共同標籤");
+        db.RemovePaths(new[] { pB }, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [pB.ToUpperInvariant()] = pA2 });
+        Eq("RemovePaths 副本標籤併到保留檔且不重複", "共同標籤|副本標籤",
+            string.Join("|", db.TagsByPath(new[] { pA2 })[pA2].OrderBy(t => t, StringComparer.Ordinal)));
+        Eq("RemovePaths 合併後副本不留標籤", 0, db.TagsByPath(new[] { pB }).Count);
+
+        var chain = DuplicateFinder.ResolveKeepers(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            { [@"D:\a.wav"] = @"D:\b.wav", [@"D:\B.wav"] = @"D:\c.wav" });
+        Check("ResolveKeepers 保留檔後來也被清掉時接到最後留下的檔案",
+            chain[@"D:\a.wav"] == @"D:\c.wav" && chain[@"D:\b.wav"] == @"D:\c.wav");
+
+        var ms = new Store();
+        ms.Assets[@"D:\c1.wav"] = new UserAsset { Rating = 4, Favorite = true };
+        ms.Assets[@"D:\k.wav"] = new UserAsset { Rating = 2 };
+        ms.Assets[@"D:\c2.wav"] = new UserAsset { Rating = 1 };
+        ms.PlayedAt[@"D:\c1.wav"] = 50; ms.PlayedAt[@"D:\k.wav"] = 90;
+        ms.FxChains[@"D:\c1.wav"] = "副本"; ms.FxChains[@"D:\k.wav"] = "保留";
+        ms.FavRootPaths.AddRange(new[] { @"D:\x.wav", @"d:\C1.wav", @"D:\k.wav" });
+        ms.FavFolders.Add(new FavFolder { Id = "mf", Name = "夾", Paths = new List<string> { @"D:\c2.wav" } });
+        ms.Collections.Add(new Collection { Id = "mc", Name = "組", Paths = new List<string> { @"D:\c1.wav", @"D:\c2.wav" }, ExcludedPaths = new List<string> { @"D:\c1.wav" } });
+        var mergeMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            { [@"D:\c1.wav"] = @"D:\k.wav", [@"D:\c2.wav"] = @"D:\k.wav" };
+        var touched = ms.MergePaths(mergeMap);
+        Check("MergePaths 評分取較高、保留收藏",
+            ms.Assets.Count == 1 && ms.Assets[@"D:\k.wav"] is { Rating: 4, Favorite: true } && touched.SetEquals(new[] { @"D:\k.wav" }));
+        Check("MergePaths 播放時間取較新、效果鏈以保留檔為準",
+            ms.PlayedAt.Count == 1 && ms.PlayedAt[@"D:\k.wav"] == 90 && ms.FxChains.Count == 1 && ms.FxChains[@"D:\k.wav"] == "保留");
+        Eq("MergePaths 頂層收藏改指保留檔且不重複", @"D:\x.wav|D:\k.wav", string.Join("|", ms.FavRootPaths));
+        Eq("MergePaths 收藏夾改指保留檔", @"D:\k.wav", string.Join("|", ms.FavFolders[0].Paths));
+        Eq("MergePaths 群組改指保留檔且不重複", @"D:\k.wav", string.Join("|", ms.Collections[0].Paths));
+        Check("MergePaths 排除清單不轉到保留檔", !ms.Collections[0].ExcludedPaths.Contains(@"D:\k.wav"));
+        Check("MergePaths 沒有相關資料時不變動", ms.MergePaths(mergeMap).Count == 0 && ms.FavRootPaths.Count == 2);
     }
     finally
     {
