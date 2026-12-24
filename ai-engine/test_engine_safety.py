@@ -85,6 +85,15 @@ class EngineSafetyTests(unittest.TestCase):
             self.assertFalse(idx_mod._should_allow_bulk_change("confirm?", force_delete=False))
             self.assertTrue(idx_mod._should_allow_bulk_change("confirm?", force_delete=True))
 
+    def test_bulk_change_guard_never_prompts_in_background(self):
+        # 背景啟動時 isatty 仍可能為 True，不可因此等待鍵盤輸入
+        fake_stdin = io.StringIO("y\n")
+        fake_stdin.isatty = lambda: True  # type: ignore[attr-defined]
+        with mock.patch.object(sys, "stdin", fake_stdin), mock.patch("builtins.input", side_effect=AssertionError("不應詢問")):
+            self.assertFalse(idx_mod._should_allow_bulk_change("confirm?", force_delete=False, interactive=False))
+        with mock.patch.object(sys, "stdin", fake_stdin), mock.patch("builtins.input", return_value="y"):
+            self.assertTrue(idx_mod._should_allow_bulk_change("confirm?", force_delete=False))
+
     def test_select_retry_failed_files_picks_modified(self):
         failed = ["unchanged.wav", "fixed.wav"]
         old_stats = {"unchanged.wav": [100, 1000], "fixed.wav": [100, 1000]}
@@ -196,7 +205,7 @@ class MultiLibraryTests(unittest.TestCase):
         self.assertEqual(set(stats), {"@A\\one.wav", "@Inner\\two.wav"})
         self.assertEqual(offline, ["@X\\"])
 
-    def _plan(self, purge=False):
+    def _plan(self, purge=False, **kw):
         """以假索引跑比對流程，回傳要計算與要移除的檔案。"""
         for m in idx_mod.ALL_MODELS:
             (self.out / m).mkdir(parents=True, exist_ok=True)
@@ -207,7 +216,7 @@ class MultiLibraryTests(unittest.TestCase):
             got.update(json.loads((out_root / idx_mod.PENDING_DIR / "plan.json").read_text(encoding="utf-8")))
 
         with mock.patch.object(idx_mod, "_execute_update_plan", fake):
-            idx_mod._run_update(self.out, purge_removed=purge)
+            idx_mod._run_update(self.out, purge_removed=purge, **kw)
         return got.get("embed", []), got.get("drop", [])
 
     def test_scan_includes_file_named_only_extension(self):
@@ -237,6 +246,23 @@ class MultiLibraryTests(unittest.TestCase):
         idx_mod.shutil.rmtree(self.out / idx_mod.PENDING_DIR)
         (self.out / idx_mod.DECODE_RULES_FILE).write_text(str(idx_mod.DECODE_RULES), encoding="utf-8")
         self.assertEqual(self._plan(), ([], []))                            # 已用新規則試過：不再重複
+
+    def test_background_bulk_change_asks_app_and_force_only_removes(self):
+        self._use(("A", self.a), ("B", self.b))
+        (self.b / "three.wav").unlink()
+        (self.b / "four.wav").write_bytes(b"4444")
+        self.out.mkdir()
+        idx_mod._save_stats(self.out, {"@A\\one.wav": [999, 1], "@B\\three.wav": [3, 1]})     # one.wav 視為已變更
+        tty = io.StringIO("")
+        tty.isatty = lambda: True  # type: ignore[attr-defined]
+        with mock.patch.object(sys, "stdin", tty), mock.patch.object(idx_mod, "MODIFIED_CONFIRM_MIN", 0), \
+                mock.patch("builtins.input", side_effect=AssertionError("不應詢問")):
+            self.assertEqual(self._plan(auto_yes=True), ([], []))
+            st = json.loads((self.out / idx_mod.STATUS_FILE).read_text(encoding="utf-8"))
+            self.assertEqual((st["state"], st["confirm"], st["total"]), ("error", "removed", 1))
+            # 同意移除後：只移除消失的音檔，大量變更的仍不重算
+            self.assertEqual(self._plan(auto_yes=True, force_delete=True),
+                             (["@A\\Inner\\two.wav", "@B\\four.wav"], ["@B\\three.wav"]))
 
     def test_interrupted_commit_is_finished_on_next_run(self):
         self._use(("A", self.a))

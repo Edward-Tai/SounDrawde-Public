@@ -1084,7 +1084,7 @@ def _run_update_background(extra_args: list[str]):
         py_exe = sys.executable
         cmd = [py_exe, "-u", "-W", "ignore", str(HERE / "index.py"), "--update", "--out", _ACTIVE_INDEX_DIR, "--yes", *extra_args]
         with _UPDATE_LOCK:
-            proc = None if _UPDATE_STOP else subprocess.Popen(cmd, cwd=str(HERE))
+            proc = None if _UPDATE_STOP else subprocess.Popen(cmd, cwd=str(HERE), stdin=subprocess.DEVNULL)
             _UPDATE_PROC = proc
         rc = proc.wait() if proc is not None else 0
         with _UPDATE_LOCK:

@@ -192,11 +192,12 @@ def _save_stats(out_root: Path, stats: dict[str, list[int]]):
     _atomic_write_text(out_root / STATS_FILE, json.dumps(stats, ensure_ascii=False, separators=(",", ":")))
 
 
-def _should_allow_bulk_change(prompt: str, force_delete: bool) -> bool:
+def _should_allow_bulk_change(prompt: str, force_delete: bool, interactive: bool = True) -> bool:
     """超過大量刪除／修改門檻時的安全確認：非互動模式絕不因 --yes 自動放行，必須顯式 --force-delete。"""
     if force_delete:
         return True
-    if not sys.stdin or not sys.stdin.isatty():
+    # 不能只看 isatty：聲淵在背景啟動時，隱藏主控台與 NUL 都會被當成終端機，一詢問就卡住
+    if not interactive or not sys.stdin or not sys.stdin.isatty():
         return False
     try:
         return input(prompt).strip().lower() in ("y", "yes")
@@ -799,7 +800,7 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
     if vanished > remove_thresh:
         msg = f"偵測到 {vanished} 個已索引音檔消失，超過 {MODIFIED_CONFIRM_RATIO:.0%}，為防止誤刪已停止"
         msg += "" if APP_MODE else "（請手動執行 .bat 確認或加上 --force-delete）"
-        if not _should_allow_bulk_change(f"⚠️ {msg}\n確定移除嗎？(y/N) ", force_delete=force_delete):
+        if not _should_allow_bulk_change(f"⚠️ {msg}\n確定移除嗎？(y/N) ", force_delete=force_delete, interactive=not auto_yes):
             _write_status(out_root, "error", msg, total=vanished, error=msg, confirm="removed" if APP_MODE else "")
             print(msg, flush=True)
             return
@@ -823,7 +824,8 @@ def _run_update(out_root: Path, auto_yes: bool = False, retry_failed: bool = Fal
         mod_thresh = max(len(indexed_files) * MODIFIED_CONFIRM_RATIO, MODIFIED_CONFIRM_MIN)
         if len(modified_files) > mod_thresh:
             msg = f"偵測到 {len(modified_files)} 個檔案修改時間變動超過 {MODIFIED_CONFIRM_RATIO:.0%}，已略過"
-            if not _should_allow_bulk_change(f"⚠️ {msg}\n是否全部重算？(y/N) ", force_delete=force_delete):
+            # --force-delete 只代表同意移除，不連帶同意重算
+            if not _should_allow_bulk_change(f"⚠️ {msg}\n是否全部重算？(y/N) ", force_delete=False, interactive=not auto_yes):
                 skipped_modified = set(modified_files)
                 modified_files = []
 
@@ -891,8 +893,8 @@ def main():
     ap.add_argument("--backfill", choices=["clap2"], help="依既有 glap/paths.json 補建指定模型索引")
     ap.add_argument("--update", action="store_true", help="增量更新索引")
     ap.add_argument("--retry-failed", action="store_true")
-    ap.add_argument("--yes", action="store_true", help="非互動模式自動確認一般提示（不包含大量誤刪保護）")
-    ap.add_argument("--force-delete", action="store_true", help="非互動模式下強制允許超過閾值的大量移除或重算")
+    ap.add_argument("--yes", action="store_true", help="非互動模式，不詢問（大量移除與重算預設不執行）")
+    ap.add_argument("--force-delete", action="store_true", help="非互動模式下強制允許超過閾值的大量移除")
     ap.add_argument("--purge-removed", action="store_true", help="清除已從聲淵移除的音效庫索引")
     args = ap.parse_args()
 
