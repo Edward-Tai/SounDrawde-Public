@@ -89,6 +89,13 @@
     <SolidColorBrush x:Key="SearchHitBg"      Color="#24D97706"/>
     <SolidColorBrush x:Key="SearchHitHoverBg" Color="#38D97706"/>
     <SolidColorBrush x:Key="SearchHitBorder"  Color="#CCA16207"/>
+    <!-- 第一批 Phase 0：表面層次、邊框強度與分段器語意 Token -->
+    <SolidColorBrush x:Key="SurfaceWell"      Color="#120F172A"/>
+    <SolidColorBrush x:Key="SurfaceRaised"    Color="#FAFFFFFF"/>
+    <SolidColorBrush x:Key="BorderSubtle"     Color="#1E000000"/>
+    <SolidColorBrush x:Key="BorderStrong"     Color="#3D000000"/>
+    <SolidColorBrush x:Key="SegTrackBg"       Color="#160F172A"/>
+    <SolidColorBrush x:Key="SegActiveBg"      Color="#FFFFFFFF"/>
 </ResourceDictionary>
 
 

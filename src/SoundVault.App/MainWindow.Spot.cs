@@ -530,12 +530,12 @@ public partial class MainWindow
         }
 
         SpotDawText.Text = Services.Lang.T(label);
-        SpotDawPill.Style = (Style)FindResource(active ? "ClickPillOn" : "ClickPill");
+        SpotDawPill.Style = (Style)FindResource(active ? "BtnPillOn" : "BtnPill");
         SpotDawText.SetResourceReference(TextBlock.ForegroundProperty, active ? "Accent" : "TextSecondary");
         SpotDawPill.ToolTip = Services.Lang.T(tip);
     }
 
-    private void SpotDawPill_Click(object sender, MouseButtonEventArgs e)
+    private void SpotDawPill_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         _ = SpotSelectionToDawAsync();

@@ -1624,7 +1624,7 @@ public partial class MainWindow : Window
     /// <summary>给卡片加/去一个标签，然后刷新左栏与当前视图。</summary>
 
     /// <summary>点搜索框右侧的 ✕：清空并退出搜索，回到当前文件夹或搜索前的视图。</summary>
-    private void ClearSearch_Click(object sender, MouseButtonEventArgs e)
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (SearchBox.Text.Length == 0 && !IsSearchActive) return;
@@ -1633,7 +1633,7 @@ public partial class MainWindow : Window
         FocusKeyboard(true);
     }
     /// <summary>点搜索框里的「?」：把能用什么语法讲清楚（不用记，也不用键盘）。</summary>
-    private void SearchHelp_Click(object sender, MouseButtonEventArgs e)
+    private void SearchHelp_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         MessageDialog.Show(this, "搜索能写什么",
@@ -2667,7 +2667,7 @@ public partial class MainWindow : Window
 
     // ── 播放控制 ────────────────────────────────────────────
 
-    private void StopBtn_Click(object sender, MouseButtonEventArgs e)
+    private void StopBtn_Click(object sender, RoutedEventArgs e)
     {
         _pinned = null;
         _audio.Stop(60);
@@ -3059,7 +3059,7 @@ public partial class MainWindow : Window
         _ => "循环：整段"
     };
 
-    private void LoopBtn_Click(object sender, MouseButtonEventArgs e)
+    private void LoopBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_audio.Mode == LoopMode.Once)
         {
@@ -3104,7 +3104,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void AutoPlayBtn_Click(object sender, MouseButtonEventArgs e)
+    private void AutoPlayBtn_Click(object sender, RoutedEventArgs e)
     {
         _store.ClickAutoPlay = !_store.ClickAutoPlay;
         _store.Save();
@@ -3112,7 +3112,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void Device_Click(object sender, MouseButtonEventArgs e)
+    private void Device_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
         foreach (var (id, name) in AudioEngine.EnumerateDevices())
@@ -3399,7 +3399,7 @@ public partial class MainWindow : Window
         Services.Lang.SetText(SortText, SortNames[_sortMode] + (_sortDesc ? " ↓" : " ↑"));
     }
 
-    private void Sort_Click(object sender, MouseButtonEventArgs e)
+    private void Sort_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
 
@@ -3449,7 +3449,7 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void RelevanceSortPill_Click(object sender, MouseButtonEventArgs e)
+    private void RelevanceSortPill_Click(object sender, RoutedEventArgs e)
     {
         _store.SearchRelevanceSort = !_store.SearchRelevanceSort;
         _store.Save();
@@ -3460,7 +3460,7 @@ public partial class MainWindow : Window
             ApplyFilter();
     }
 
-    private void Depth_Click(object sender, MouseButtonEventArgs e)
+    private void Depth_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         ToggleDeepMode();
@@ -3615,8 +3615,25 @@ public partial class MainWindow : Window
     private Point _titleDragStart;
     private bool _titleDragArmed;
 
+    private bool IsTitleBarInteractiveSource(object? source)
+    {
+        var cur = source as DependencyObject;
+        while (cur is not null)
+        {
+            if (ReferenceEquals(cur, TitleSearchCluster)
+                || cur is System.Windows.Controls.Primitives.ButtonBase
+                || cur is System.Windows.Controls.Primitives.TextBoxBase)
+                return true;
+            cur = cur is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
     private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsTitleBarInteractiveSource(e.OriginalSource)) return;
         if (e.ClickCount == 2) { ToggleMax(); return; }
         if (e.LeftButton != MouseButtonState.Pressed) return;
 
@@ -4223,13 +4240,13 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
 
     private void SyncTogglePills()
     {
-        DepthPill.Style = (Style)FindResource(_deep ? "ClickPillOn" : "ClickPill");
+        DepthPill.Style = (Style)FindResource(_deep ? "BtnPillOn" : "BtnPill");
         DepthText.SetResourceReference(TextBlock.ForegroundProperty, _deep ? "TextPrimary" : "TextSecondary");
 
         if (LoopPill is not null && LoopIcon is not null)
         {
             bool loopOn = _audio.Mode != LoopMode.Once;
-            LoopPill.Style = (Style)FindResource(loopOn ? "ClickPillOn" : "ClickPill");
+            LoopPill.Style = (Style)FindResource(loopOn ? "BtnPillOn" : "BtnPill");
             LoopIcon.SetResourceReference(TextBlock.ForegroundProperty, loopOn ? "Accent" : "TextSecondary");
             LoopPill.ToolTip = Services.Lang.T($"{LoopLabel(_audio.Mode)}（左键开关循环，右键切换模式）");
         }
@@ -4237,7 +4254,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         if (AutoPlayBtn is not null && AutoPlayIcon is not null)
         {
             bool autoOn = _store.ClickAutoPlay;
-            AutoPlayBtn.Style = (Style)FindResource(autoOn ? "ClickPillOn" : "ClickPill");
+            AutoPlayBtn.Style = (Style)FindResource(autoOn ? "BtnPillOn" : "BtnPill");
             AutoPlayIcon.SetResourceReference(TextBlock.ForegroundProperty, autoOn ? "Accent" : "TextSecondary");
             AutoPlayBtn.ToolTip = Services.Lang.T(autoOn
                 ? "选取自动播放：开（点击或键盘浏览时立即试听）"
@@ -4247,7 +4264,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         if (RelevanceSortPill is not null && RelevanceSortText is not null)
         {
             bool relOn = _store.SearchRelevanceSort;
-            RelevanceSortPill.Style = (Style)FindResource(relOn ? "ClickPillOn" : "ClickPill");
+            RelevanceSortPill.Style = (Style)FindResource(relOn ? "BtnPillOn" : "BtnPill");
             RelevanceSortText.SetResourceReference(TextBlock.ForegroundProperty, relOn ? "Accent" : "TextSecondary");
             RelevanceSortPill.ToolTip = Services.Lang.T(relOn
                 ? "按符合度排序：开（搜索结果优先按精确命中程度排序，再按所选字段排序）"
@@ -4259,7 +4276,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         {
             bool trimOn = _store.AutoTrimSilence;
             double threshDb = Audio.SilenceTrimmer.NormalizeThresholdDb(_store.AutoTrimThresholdDb);
-            TrimSilencePill.Style = (Style)FindResource(trimOn ? "ClickPillOn" : "ClickPill");
+            TrimSilencePill.Style = (Style)FindResource(trimOn ? "BtnPillOn" : "BtnPill");
             TrimSilenceText.SetResourceReference(TextBlock.ForegroundProperty, trimOn ? "Accent" : "TextSecondary");
             TrimSilencePill.ToolTip = Services.Lang.T(trimOn
                 ? $"拖出 / 复制时自动去头尾静音：开（门槛 {threshDb:0} dB；左键开关，右键调整或框选当前音档）"
@@ -4277,7 +4294,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         RelevanceSortPill.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void TransientPill_Click(object sender, MouseButtonEventArgs e)
+    private void TransientPill_Click(object sender, RoutedEventArgs e)
     {
         _store.ShowTransients = !_store.ShowTransients;
         _store.SaveDebounced();
@@ -4341,7 +4358,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         e.Handled = true;
     }
 
-    private void TrimSilencePill_Click(object sender, MouseButtonEventArgs e)
+    private void TrimSilencePill_Click(object sender, RoutedEventArgs e)
     {
         _store.AutoTrimSilence = !_store.AutoTrimSilence;
         _store.SaveDebounced();

@@ -63,7 +63,7 @@ public partial class MainWindow
         !string.IsNullOrWhiteSpace(path) && File.Exists(path)
         && (AudioFormats.IsAudio(path) || Path.GetExtension(path).Equals(".aac", StringComparison.OrdinalIgnoreCase));
 
-    private async void PlayerFindSimilar_Click(object sender, MouseButtonEventArgs e)
+    private async void PlayerFindSimilar_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var item = _detailItem ?? _nowPlaying ?? (_selected.Count == 1 ? _selected.First() : null);
@@ -512,11 +512,11 @@ public partial class MainWindow
         }
         if (AiVoFilterPill is not null)
         {
-            AiVoFilterPill.Style = (Style)FindResource(_store.AiExcludeVo ? "ClickPillOn" : "ClickPill");
+            AiVoFilterPill.Style = (Style)FindResource(_store.AiExcludeVo ? "BtnPillOn" : "BtnPill");
         }
     }
 
-    private void AiSimModePill_Click(object sender, MouseButtonEventArgs e)
+    private void AiSimModePill_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu
         {
@@ -544,7 +544,7 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private async void AiVoFilterPill_Click(object sender, MouseButtonEventArgs e)
+    private async void AiVoFilterPill_Click(object sender, RoutedEventArgs e)
     {
         _store.AiExcludeVo = !_store.AiExcludeVo;
         _store.Save();

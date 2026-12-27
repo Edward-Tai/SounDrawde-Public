@@ -47,7 +47,7 @@ public partial class SettingsDialog
 
     private void SyncOptionChanged_Click(object sender, RoutedEventArgs e) => RefreshSyncStatusText();
 
-    private void SyncBrowse_Click(object sender, MouseButtonEventArgs e)
+    private void SyncBrowse_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         string initial = SyncDirBox.Text.Trim();
@@ -89,14 +89,14 @@ public partial class SettingsDialog
             SyncStatusText.Text += "\n" + Lang.T("目录已选定，点「确定」后将自动建立初始同步文件（若开启自动同步）或可立即推送。");
     }
 
-    private void SyncClear_Click(object sender, MouseButtonEventArgs e)
+    private void SyncClear_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         SyncDirBox.Text = "";
         SyncStatusText.Text = Lang.T("已停用跨机同步（本机数据不会被删除）");
     }
 
-    private void SyncPullNow_Click(object sender, MouseButtonEventArgs e)
+    private void SyncPullNow_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         string dir = SyncDirBox.Text.Trim();
@@ -125,7 +125,7 @@ public partial class SettingsDialog
         MessageDialog.Show(this, Lang.T("跨机同步"), msg);
     }
 
-    private void SyncPushNow_Click(object sender, MouseButtonEventArgs e)
+    private void SyncPushNow_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         string dir = SyncDirBox.Text.Trim();

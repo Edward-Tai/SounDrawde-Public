@@ -12,7 +12,7 @@ public partial class SettingsDialog
 {
     private bool _checkingUpdate;
 
-    private async void CheckUpdate_Click(object sender, MouseButtonEventArgs e)
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_checkingUpdate) return;
 
@@ -70,7 +70,7 @@ public partial class SettingsDialog
     }
 
     /// <summary>展开 / 收起「自定义更新源」（默认收起，普通用户不用管）。</summary>
-    private void ToggleFeedBox_Click(object sender, MouseButtonEventArgs e)
+    private void ToggleFeedBox_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (UpdateFeedPanel is null) return;

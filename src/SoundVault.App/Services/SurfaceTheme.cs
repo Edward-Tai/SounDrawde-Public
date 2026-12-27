@@ -32,7 +32,8 @@ public static class SurfaceTheme
     private static readonly string[] Keys =
     {
         "PanelBg", "PanelBorder", "CardBg", "CardHover", "CardBorder",
-        "HoverBg", "SearchBg", "ToolbarBg", "PillHoverBg"
+        "HoverBg", "SearchBg", "ToolbarBg", "PillHoverBg",
+        "SurfaceRaised", "BorderSubtle", "BorderStrong"
     };
 
     private static readonly (string Key, double Value)[] Radii =

@@ -229,6 +229,8 @@ public partial class MainWindow
 
     private void UpdateFavButton(AssetItem item)
     {
+        if (DetailFavBtn is not null)
+            DetailFavBtn.Style = (Style)FindResource(item.IsFavorite ? "BtnPillOn" : "BtnPill");
         DetailFavText.Text = Services.Lang.T(item.IsFavorite ? "已收藏" : "收藏");
         DetailFavText.SetResourceReference(TextBlock.ForegroundProperty, item.IsFavorite ? "Accent" : "TextSecondary");
     }
@@ -406,7 +408,7 @@ public partial class MainWindow
         DetailStars.Value = _detailItem.Rating;
     }
 
-    private void DetailFav_Click(object sender, MouseButtonEventArgs e)
+    private void DetailFav_Click(object sender, RoutedEventArgs e)
     {
         if (_detailItem is null) return;
         // v1.0.4：详情里的收藏也改成"收藏到某个收藏夹"
@@ -435,7 +437,7 @@ public partial class MainWindow
         }), System.Windows.Threading.DispatcherPriority.Input);
     }
 
-    private void DetailPlay_Click(object sender, MouseButtonEventArgs e) => PlayDetailSelection();
+    private void DetailPlay_Click(object sender, RoutedEventArgs e) => PlayDetailSelection();
 
     // ── 选区（入点/出点）────────────────────────────────────
     private bool HasActiveDetailSelection(out double inMs, out double outMs)
@@ -640,7 +642,7 @@ public partial class MainWindow
         if (TransientPill is null || TransientText is null) return;
         bool on = _store.ShowTransients;
         int count = _detailTransients.Length;
-        TransientPill.Style = (Style)FindResource(on ? "ClickPillOn" : "ClickPill");
+        TransientPill.Style = (Style)FindResource(on ? "BtnPillOn" : "BtnPill");
         TransientText.SetResourceReference(TextBlock.ForegroundProperty, on ? "Accent" : "TextSecondary");
         string label = on && count >= 2 ? $"切点 {count}" : "切点";
         Services.Lang.SetText(TransientText, label);

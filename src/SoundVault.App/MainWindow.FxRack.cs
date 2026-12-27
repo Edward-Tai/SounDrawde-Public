@@ -128,7 +128,7 @@ public partial class MainWindow
         catch (Exception ex) { FxStatus("应用预设失败：" + ex.Message); }
     }
 
-    private void FxSavePreset_Click(object sender, MouseButtonEventArgs e)
+    private void FxSavePreset_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (_fxExport.Items.Count == 0) { FxStatus("导出链是空的，没什么可存"); return; }
@@ -255,7 +255,7 @@ public partial class MainWindow
     }
 
     // ── 试听长度 ───────────────────────────────────────────
-    private void FxPreviewLen_Click(object sender, MouseButtonEventArgs e)
+    private void FxPreviewLen_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 
@@ -272,7 +272,7 @@ public partial class MainWindow
         if (FxPreviewLenText is null) return;
         FxPreviewLenText.Text = $"{Services.Lang.T("试听")} {_store.FxPreviewSeconds:0.#}s";
     }
-    private void FxClearPreset_Click(object sender, MouseButtonEventArgs e)
+    private void FxClearPreset_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         _fxExport = new EffectChain { Name = "导出链" };
@@ -282,13 +282,13 @@ public partial class MainWindow
     }
 
     // ── 链的增删与排序 ─────────────────────────────────────
-    private void FxAddMonitorBlock_Click(object sender, MouseButtonEventArgs e)
+    private void FxAddMonitorBlock_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         ShowAddBlockMenu(_fxMonitor, true);
     }
 
-    private void FxAddExportBlock_Click(object sender, MouseButtonEventArgs e)
+    private void FxAddExportBlock_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         ShowAddBlockMenu(_fxExport, false);
@@ -379,13 +379,30 @@ public partial class MainWindow
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),
             Padding = new Thickness(8, 6, 8, 6),
-            Margin = new Thickness(0, 0, 0, 6)
+            Margin = new Thickness(0, 0, 0, 6),
+            Opacity = fx.Enabled ? 1.0 : 0.65
         };
-        card.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
-        card.SetResourceReference(Border.BackgroundProperty, "CardBg");
+        card.SetResourceReference(Border.BorderBrushProperty, "BorderStrong");
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceRaised");
+
+        var shell = new Grid();
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        shell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var rail = new Border
+        {
+            Width = 2,
+            CornerRadius = new CornerRadius(1),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        rail.SetResourceReference(Border.BackgroundProperty, fx.Enabled ? "Accent" : "BorderSubtle");
+        shell.Children.Add(rail);
 
         var root = new StackPanel();
-        card.Child = root;
+        Grid.SetColumn(root, 1);
+        shell.Children.Add(root);
+        card.Child = shell;
 
         // ① 头部：序号 + 名称 + 开关 + 排序 + 删除
         var head = new Grid();
@@ -539,7 +556,7 @@ public partial class MainWindow
 
         return box;
     }
-    private void FxDragApply_Click(object sender, MouseButtonEventArgs e)
+    private void FxDragApply_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 
@@ -552,15 +569,11 @@ public partial class MainWindow
     {
         if (FxDragApplyText is null) return;
 
-        FxDragApplyText.Text = Services.Lang.T(_store.DragAppliesExportChain ? "拖出带效果：开" : "拖出带效果：关");
+        bool on = _store.DragAppliesExportChain;
+        FxDragApplyText.Text = Services.Lang.T(on ? "拖出带效果：开" : "拖出带效果：关");
         if (FxDragApplyPill is not null)
-        {
-            // 用动态资源引用：换肤后自动跟着变（直接赋 FindResource 的本地值会留在旧主题）
-            Services.UiRes.Set(FxDragApplyPill, System.Windows.Controls.Border.BorderBrushProperty,
-                               _store.DragAppliesExportChain ? "Accent" : "CardBorder");
-            Services.UiRes.Set(FxDragApplyPill, System.Windows.Controls.Border.BackgroundProperty,
-                               _store.DragAppliesExportChain ? "AccentSoft" : "CardBg");
-        }
+            FxDragApplyPill.Style = (Style)FindResource(on ? "BtnPillOn" : "BtnPill");
+        FxDragApplyText.SetResourceReference(TextBlock.ForegroundProperty, on ? "Accent" : "TextSecondary");
     }
     // ── 拖出去时带效果 ─────────────────────────────────────
     /// <summary>
@@ -1154,7 +1167,7 @@ public partial class MainWindow
     }
 
     // ── A/B ────────────────────────────────────────────────
-    private void FxStoreA_Click(object sender, MouseButtonEventArgs e)
+    private void FxStoreA_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         _fxA = _fxExport.Clone();
@@ -1162,7 +1175,7 @@ public partial class MainWindow
         UpdateAbText();
     }
 
-    private void FxStoreB_Click(object sender, MouseButtonEventArgs e)
+    private void FxStoreB_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         _fxB = _fxExport.Clone();
@@ -1170,7 +1183,7 @@ public partial class MainWindow
         UpdateAbText();
     }
 
-    private void FxSwapAB_Click(object sender, MouseButtonEventArgs e)
+    private void FxSwapAB_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 
@@ -1230,10 +1243,12 @@ public partial class MainWindow
 
         if (FxStoreAText is not null) FxStoreAText.Text = _fxA is null ? Services.Lang.T("存为 A") : "A ✓";
         if (FxStoreBText is not null) FxStoreBText.Text = _fxB is null ? Services.Lang.T("存为 B") : "B ✓";
+        if (FxStoreABtn is not null) FxStoreABtn.Tag = (_fxA is not null && !_fxShowingB) ? "on" : "off";
+        if (FxStoreBBtn is not null) FxStoreBBtn.Tag = (_fxB is not null && _fxShowingB) ? "on" : "off";
     }
 
     // ── 试听 / 导出 ────────────────────────────────────────
-    private void FxPreview_Click(object sender, MouseButtonEventArgs e)
+    private void FxPreview_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         RequestPreview(force: true);
@@ -1311,7 +1326,7 @@ public partial class MainWindow
         }
     }
 
-    private void FxExport_Click(object sender, MouseButtonEventArgs e)
+    private void FxExport_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 

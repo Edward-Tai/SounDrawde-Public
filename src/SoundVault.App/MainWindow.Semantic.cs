@@ -298,7 +298,7 @@ public partial class MainWindow
         SemanticPill.ToolTip = $"{st.Message}{models}{vram}\n索引目錄：{st.IndexDir}";
     }
 
-    private void SemanticPill_Click(object sender, MouseButtonEventArgs e)
+    private void SemanticPill_Click(object sender, RoutedEventArgs e)
     {
         if (_aiClient is null) return;
         if (AiNeedsInstall)
@@ -311,7 +311,8 @@ public partial class MainWindow
             _ = StartAiEngineAsync(silent: false);
             return;
         }
-        SemanticPill_RightClick(sender, e);
+        OpenSemanticMenu();
+        e.Handled = true;
     }
 
     private void StartSemantic() => _ = StartAiEngineAsync(silent: false);
@@ -325,6 +326,13 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
+        OpenSemanticMenu();
+        e.Handled = true;
+    }
+
+    private void OpenSemanticMenu()
+    {
+        if (_aiClient is null) return;
 
         var menu = new ContextMenu
         {
@@ -401,7 +409,6 @@ public partial class MainWindow
         menu.Items.Add(miSettings);
 
         menu.IsOpen = true;
-        e.Handled = true;
     }
 
     private async Task SyncAiIndexAsync(bool push)

@@ -3650,6 +3650,13 @@ Console.WriteLine("類別多語翻譯");
         Eq("FromHsv 純黑邊界", "#000000", AccentTheme.ToHex(AccentTheme.FromHsv(120, 0.8, 0)));
         Eq("FromHsv 360° 環繞等價", AccentTheme.ToHex(AccentTheme.FromHsv(0, 1, 1)), AccentTheme.ToHex(AccentTheme.FromHsv(360, 1, 1)));
         Eq("Lang 英文 主题色调色盘", "Accent color picker", Lang.T("主题色调色盘"));
+        Eq("Lang 英文 外部搜相似", "Similar by file", Lang.T("外部搜相似"));
+        Eq("Lang 英文 卡片视图", "Card view", Lang.T("卡片视图"));
+        Eq("Lang 英文 列表视图", "List view", Lang.T("列表视图"));
+        Lang.Set("zh-Hant");
+        Eq("Lang 繁中 外部搜相似", "外部搜相似", Lang.T("外部搜相似"));
+        Eq("Lang 繁中 卡片视图", "卡片檢視", Lang.T("卡片视图"));
+        Eq("Lang 繁中 列表视图", "清單檢視", Lang.T("列表视图"));
     }
     finally
     {

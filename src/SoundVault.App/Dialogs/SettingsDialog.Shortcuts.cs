@@ -35,7 +35,7 @@ public partial class SettingsDialog
         RefreshShortcutsPage();
     }
 
-    private void ShortcutResetAll_Click(object sender, MouseButtonEventArgs e)
+    private void ShortcutResetAll_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (_shortcutRecording) CancelShortcutRecording();

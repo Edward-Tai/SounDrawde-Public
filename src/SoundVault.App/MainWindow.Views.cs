@@ -1227,7 +1227,7 @@ public partial class MainWindow
     }
 
     /// <summary>4.1：显示 / 隐藏「可能相关」那一段。</summary>
-    private void RelatedChip_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void RelatedChip_Click(object sender, RoutedEventArgs e)
     {
         _showRelated = !_showRelated;
         var swPost = System.Diagnostics.Stopwatch.StartNew();

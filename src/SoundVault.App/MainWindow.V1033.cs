@@ -39,17 +39,28 @@ public partial class MainWindow
         AssetList.ItemsPanel = itemsPanel;
         AssetList.ItemTemplate = itemTemplate;
 
-        ViewText.Text = _listMode ? "\uE8FD" : "\uE8A9";          // 列表 / 网格 图标
-        ViewPill.ToolTip = Lang.T(_listMode ? "切换回卡片" : "切换成列表");
+        if (ViewCardBtn is not null) ViewCardBtn.Tag = _listMode ? "off" : "on";
+        if (ViewListBtn is not null) ViewListBtn.Tag = _listMode ? "on" : "off";
 
         SyncListHeaderVisibility();
     }
 
-    private void View_Click(object sender, MouseButtonEventArgs e)
+    private void ViewCard_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        _listMode = !_listMode;
-        _store.ListView = _listMode;
+        if (!_listMode) return;
+        _listMode = false;
+        _store.ListView = false;
+        _store.Save();
+        ApplyViewMode();
+    }
+
+    private void ViewList_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_listMode) return;
+        _listMode = true;
+        _store.ListView = true;
         _store.Save();
         ApplyViewMode();
     }

@@ -1125,6 +1125,11 @@ public static class Lang
         ["UCS 分类"] = "UCS Categories",
         ["选一个预设、拖动调色盘，或填一个 HEX。强调色、播放头、标签、选中态都会跟着变。"] = "Pick a preset, drag the color palette, or enter a HEX value. Accents, playhead, tags, and selections update live.",
         ["主题色调色盘"] = "Accent color picker",
+        ["外部搜相似"] = "Similar by file",
+        ["卡片视图"] = "Card view",
+        ["列表视图"] = "List view",
+        ["卡片"] = "Cards",
+        ["列表"] = "List",
         ["拖动上方调整饱和度与明度；拖动或滚轮调整下方色相条"] = "Drag above for saturation & brightness; drag or scroll the hue bar below",
     };
 }

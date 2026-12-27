@@ -213,7 +213,7 @@ public partial class SettingsDialog : Window
 
     private void ScrollAnim_Click(object sender, System.Windows.RoutedEventArgs e) => UpdateSpeedPills();
 
-    private void Speed_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void Speed_Click(object sender, RoutedEventArgs e)
     {
         if (sender == SpeedFast) _animMs = 100;
         else if (sender == SpeedStd) _animMs = 140;
@@ -221,26 +221,24 @@ public partial class SettingsDialog : Window
         UpdateSpeedPills();
     }
 
-    /// <summary>三档速度：选中的那颗亮主色。</summary>
+    /// <summary>三档速度：交由 Btn.Segment 樣式依 Tag 切換亮態。</summary>
     private void UpdateSpeedPills()
     {
-        foreach (var (border, text, ms) in new[]
+        foreach (var (btn, ms) in new[]
                  {
-                     (SpeedFast, SpeedFastText, 100),
-                     (SpeedStd, SpeedStdText, 140),
-                     (SpeedSlow, SpeedSlowText, 220)
+                     (SpeedFast, 100),
+                     (SpeedStd, 140),
+                     (SpeedSlow, 220)
                  })
         {
-            bool on = ms == _animMs;
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "TextSecondary");
-            border.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "SearchBg");
+            if (btn is not null) btn.Tag = ms == _animMs ? "on" : "off";
         }
         if (SpeedRow is not null) SpeedRow.IsEnabled = ScrollAnimBox.IsChecked == true;
     }
 
     private void AutoTrimBox_Click(object sender, System.Windows.RoutedEventArgs e) => UpdateTrimThreshPills();
 
-    private void TrimThresh_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void TrimThresh_Click(object sender, RoutedEventArgs e)
     {
         if (sender == TrimDb60Btn) _autoTrimDb = -60.0;
         else if (sender == TrimDb50Btn) _autoTrimDb = -50.0;
@@ -250,21 +248,19 @@ public partial class SettingsDialog : Window
 
     private void UpdateTrimThreshPills()
     {
-        foreach (var (border, text, db) in new[]
+        foreach (var (btn, db) in new[]
                  {
-                     (TrimDb60Btn, TrimDb60Text, -60.0),
-                     (TrimDb50Btn, TrimDb50Text, -50.0),
-                     (TrimDb40Btn, TrimDb40Text, -40.0)
+                     (TrimDb60Btn, -60.0),
+                     (TrimDb50Btn, -50.0),
+                     (TrimDb40Btn, -40.0)
                  })
         {
-            bool on = Math.Abs(_autoTrimDb - db) < 0.5;
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "TextSecondary");
-            border.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "SearchBg");
+            if (btn is not null) btn.Tag = Math.Abs(_autoTrimDb - db) < 0.5 ? "on" : "off";
         }
         if (TrimThreshRow is not null) TrimThreshRow.IsEnabled = AutoTrimSilenceBox.IsChecked == true;
     }
 
-    private void SpotTarget_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void SpotTarget_Click(object sender, RoutedEventArgs e)
     {
         if (ReferenceEquals(sender, SpotTargetReaperBtn)) _spotTarget = "reaper";
         else if (ReferenceEquals(sender, SpotTargetCubaseBtn)) _spotTarget = "cubase";
@@ -273,14 +269,14 @@ public partial class SettingsDialog : Window
         e.Handled = true;
     }
 
-    private void ReaperMode_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void ReaperMode_Click(object sender, RoutedEventArgs e)
     {
         _reaperSpotMode = ReferenceEquals(sender, ReaperModeStackBtn) ? 1 : 0;
         UpdateSpotSettingPills();
         e.Handled = true;
     }
 
-    private void CubaseMode_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void CubaseMode_Click(object sender, RoutedEventArgs e)
     {
         _cubaseSpotMode = ReferenceEquals(sender, CubaseModeNewBtn) ? 1 : 0;
         UpdateSpotSettingPills();
@@ -289,38 +285,32 @@ public partial class SettingsDialog : Window
 
     private void UpdateSpotSettingPills()
     {
-        foreach (var (border, text, val) in new[]
+        foreach (var (btn, val) in new[]
                  {
-                     (SpotTargetAutoBtn, SpotTargetAutoText, "auto"),
-                     (SpotTargetReaperBtn, SpotTargetReaperText, "reaper"),
-                     (SpotTargetCubaseBtn, SpotTargetCubaseText, "cubase")
+                     (SpotTargetAutoBtn, "auto"),
+                     (SpotTargetReaperBtn, "reaper"),
+                     (SpotTargetCubaseBtn, "cubase")
                  })
         {
-            bool on = string.Equals(_spotTarget, val, StringComparison.OrdinalIgnoreCase);
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "TextSecondary");
-            border.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "SearchBg");
+            if (btn is not null) btn.Tag = string.Equals(_spotTarget, val, StringComparison.OrdinalIgnoreCase) ? "on" : "off";
         }
 
-        foreach (var (border, text, mode) in new[]
+        foreach (var (btn, mode) in new[]
                  {
-                     (ReaperModeSeqBtn, ReaperModeSeqText, 0),
-                     (ReaperModeStackBtn, ReaperModeStackText, 1)
+                     (ReaperModeSeqBtn, 0),
+                     (ReaperModeStackBtn, 1)
                  })
         {
-            bool on = _reaperSpotMode == mode;
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "TextSecondary");
-            border.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "SearchBg");
+            if (btn is not null) btn.Tag = _reaperSpotMode == mode ? "on" : "off";
         }
 
-        foreach (var (border, text, mode) in new[]
+        foreach (var (btn, mode) in new[]
                  {
-                     (CubaseModeCurBtn, CubaseModeCurText, 0),
-                     (CubaseModeNewBtn, CubaseModeNewText, 1)
+                     (CubaseModeCurBtn, 0),
+                     (CubaseModeNewBtn, 1)
                  })
         {
-            bool on = _cubaseSpotMode == mode;
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "TextSecondary");
-            border.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "SearchBg");
+            if (btn is not null) btn.Tag = _cubaseSpotMode == mode ? "on" : "off";
         }
     }
 
@@ -347,7 +337,7 @@ public partial class SettingsDialog : Window
         UninstallReaperBridgeBtn.Opacity = rs.Installed ? 1.0 : 0.45;
     }
 
-    private void InstallReaperBridge_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void InstallReaperBridge_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var dir = DawSpotter.DetectReaperResourceDir(_store.ReaperResourceDir);
@@ -371,7 +361,7 @@ public partial class SettingsDialog : Window
         MessageDialog.Show(this, ok ? "安装完成" : "安装失败", msg);
     }
 
-    private void UninstallReaperBridge_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void UninstallReaperBridge_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var dir = DawSpotter.DetectReaperResourceDir(_store.ReaperResourceDir);
@@ -390,7 +380,7 @@ public partial class SettingsDialog : Window
         MessageDialog.Show(this, ok ? "已移除" : "移除失败", msg);
     }
 
-    private void DetectCubaseHotkey_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void DetectCubaseHotkey_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var foundImport = DawSpotter.DetectCubaseImportHotkey();
@@ -562,10 +552,10 @@ public partial class SettingsDialog : Window
         SurfaceTheme.Apply(GlassSlider.Value, e.NewValue);
     }
 
-    private void PillStyle_Click(object sender, MouseButtonEventArgs e)
+    private void PillStyle_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (sender is not Border b || b.Tag is not string style) return;
+        if (sender is not Button b || b.CommandParameter is not string style) return;
         _pillStyle = SurfaceTheme.NormalizePillStyle(style);
         SurfaceTheme.ApplyPillStyle(_pillStyle);
         UpdatePillStyleButtons();
@@ -573,12 +563,11 @@ public partial class SettingsDialog : Window
 
     private void UpdatePillStyleButtons()
     {
-        void Mark(Border? b, string style)
+        void Mark(Button? b, string style)
         {
             if (b is null) return;
             bool on = string.Equals(_pillStyle, style, StringComparison.OrdinalIgnoreCase);
-            Services.UiRes.Set(b, System.Windows.Controls.Border.BackgroundProperty, on ? "AccentSoft" : "PanelBg");
-            Services.UiRes.Set(b, System.Windows.Controls.Border.BorderBrushProperty, on ? "Accent" : "PanelBorder");
+            b.Style = (Style)FindResource(on ? "BtnPillOn" : "BtnPill");
         }
         Mark(PillFlat, "flat");
         Mark(PillBevel, "bevel");
@@ -648,7 +637,7 @@ public partial class SettingsDialog : Window
         return b;
     }
 
-    private void FavoriteAccent_Click(object sender, MouseButtonEventArgs e)
+    private void FavoriteAccent_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var hex = _accentHex;
@@ -659,7 +648,7 @@ public partial class SettingsDialog : Window
         BuildFavorites();
     }
 
-    private void ResetAccent_Click(object sender, MouseButtonEventArgs e)
+    private void ResetAccent_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         SetAccent(AccentTheme.Base is var _ ? AccentTheme.Presets[0].Color : AccentTheme.Base);
@@ -670,7 +659,7 @@ public partial class SettingsDialog : Window
         AccentTheme.Apply(_startAccent);
         SurfaceTheme.Apply(_startGlass, _startRadius, _startPillStyle);
     }
-    private void Feedback_Click(object sender, MouseButtonEventArgs e)
+    private void Feedback_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         try
@@ -681,7 +670,7 @@ public partial class SettingsDialog : Window
         catch { }
     }
 
-    private void OpenLogs2_Click(object sender, MouseButtonEventArgs e)
+    private void OpenLogs2_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         try
@@ -692,65 +681,41 @@ public partial class SettingsDialog : Window
         catch { }
     }
 
-    // ── 左侧导航 ─────────────────────────────────────────
-    // 用 5 个 Border 而不是 ListBox：自绘模板的 ListBox 在这套样式下点击不选中（试过，不稳）
-    private void Nav_Click(object sender, MouseButtonEventArgs e)
+    // ── 左侧导航（原生 Btn.NavItem，選中態交由 Tag="on"/"off" 驅動）────────
+    private void Nav_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (sender is not FrameworkElement fe) return;
-        if (!int.TryParse(fe.Tag?.ToString(), out var idx)) return;
+        int idx = ReferenceEquals(sender, Nav1) ? 1
+            : ReferenceEquals(sender, Nav2) ? 2
+            : ReferenceEquals(sender, Nav3) ? 3
+            : ReferenceEquals(sender, Nav4) ? 4
+            : ReferenceEquals(sender, Nav6) ? 6
+            : ReferenceEquals(sender, Nav7) ? 7
+            : 0;
         SelectNav(idx);
     }
 
     private int _navIndex = -1;
 
-    private void Nav_MouseEnter(object sender, MouseEventArgs e)
-    {
-        if (sender is not FrameworkElement fe) return;
-        if (!int.TryParse(fe.Tag?.ToString(), out var idx)) return;
-        if (idx == _navIndex) return;          // 选中的那个不用再变
-        if (fe is Border b) UiRes.Set(b, Border.BackgroundProperty, "CardHover");
-    }
-
-    private void Nav_MouseLeave(object sender, MouseEventArgs e)
-    {
-        if (sender is not FrameworkElement fe) return;
-        if (!int.TryParse(fe.Tag?.ToString(), out var idx)) return;
-        if (idx == _navIndex) return;
-        if (fe is Border b) b.Background = Brushes.Transparent;
-    }
-
     private void SelectNav(int idx)
     {
-        var items = new (int Id, Border Border, Border Bar, TextBlock Text)[]
+        var items = new (int Id, Button Btn)[]
         {
-            (0, Nav0, NavBar0, NavText0),
-            (1, Nav1, NavBar1, NavText1),
-            (2, Nav2, NavBar2, NavText2),
-            (3, Nav3, NavBar3, NavText3),
-            (4, Nav4, NavBar4, NavText4),
-            (6, Nav6, NavBar6, NavText6),
-            (7, Nav7, NavBar7, NavText7)
+            (0, Nav0),
+            (1, Nav1),
+            (2, Nav2),
+            (3, Nav3),
+            (4, Nav4),
+            (6, Nav6),
+            (7, Nav7)
         };
         if (!items.Any(x => x.Id == idx)) idx = 0;
         _navIndex = idx;
 
         foreach (var item in items)
         {
-            bool on = item.Id == idx;
-            if (on)
-            {
-                UiRes.Set(item.Border, Border.BackgroundProperty, "AccentSoft");
-                UiRes.Set(item.Bar, Border.BackgroundProperty, "Accent");
-                UiRes.Set(item.Text, TextBlock.ForegroundProperty, "TextPrimary");
-            }
-            else
-            {
-                item.Border.Background = Brushes.Transparent;
-                item.Bar.Background = Brushes.Transparent;
-                UiRes.Set(item.Text, TextBlock.ForegroundProperty, "TextSecondary");
-            }
-            item.Text.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            if (item.Btn is not null)
+                item.Btn.Tag = item.Id == idx ? "on" : "off";
         }
 
         ShowPage(idx);
@@ -770,7 +735,7 @@ public partial class SettingsDialog : Window
         if (i == 7) RefreshShortcutsPage();
     }
 
-    private void OpenData_Click(object sender, MouseButtonEventArgs e)
+    private void OpenData_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         try { Process.Start(new ProcessStartInfo(AppPaths.DataDir) { UseShellExecute = true }); }
@@ -779,7 +744,7 @@ public partial class SettingsDialog : Window
 
     /// <summary>便携模式（#45）：把配置复制到 exe 旁边的 data\\，重启后生效。</summary>
     /// <summary>文件关联（#49）：注册/移除资源管理器右键项。</summary>
-    private void Assoc_Click(object sender, MouseButtonEventArgs e)
+    private void Assoc_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 
@@ -798,7 +763,7 @@ public partial class SettingsDialog : Window
     }
 
     /// <summary>打开日志目录（%LocalAppData%\SounDrawde\logs）。</summary>
-    private void OpenLogs_Click(object sender, MouseButtonEventArgs e)
+    private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         try
@@ -816,7 +781,7 @@ public partial class SettingsDialog : Window
 
     /// <summary>导出诊断包：日志 + 系统信息 + 设置，打成一个 zip。</summary>
     /// <summary>导出日志：先选时间窗（10/20/30 分钟、1/2 小时、1 天、全部），再打 zip。</summary>
-    private void ExportDiag_Click(object sender, MouseButtonEventArgs e)
+    private void ExportDiag_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var dlg = new SoundVault.App.Dialogs.LogExportDialog { Owner = Window.GetWindow(this) };
@@ -827,7 +792,7 @@ public partial class SettingsDialog : Window
     }
 
     /// <summary>把 store.json / index.db 备份到用户选的文件夹（带时间戳子目录）。</summary>
-    private void Backup_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void Backup_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "选择备份到哪里" };
@@ -855,7 +820,7 @@ public partial class SettingsDialog : Window
             if (PortableText != null) PortableText.Text = Lang.T("备份失败：") + ex.Message;
         }
     }
-    private void Portable_Click(object sender, MouseButtonEventArgs e)
+    private void Portable_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (!AppPaths.SwitchToPortable(out var msg))
@@ -868,7 +833,7 @@ public partial class SettingsDialog : Window
         PortableBtn.Visibility = Visibility.Collapsed;
     }
 
-    private void Rebuild_Click(object sender, MouseButtonEventArgs e)
+    private void Rebuild_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         RebuildRequested = true;
@@ -876,7 +841,7 @@ public partial class SettingsDialog : Window
         Close();
     }
 
-    private void DuplicateCheck_Click(object sender, MouseButtonEventArgs e)
+    private void DuplicateCheck_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         DuplicateCheckRequested = true;
@@ -885,9 +850,9 @@ public partial class SettingsDialog : Window
     }
 
     // ── 界面尺寸（需求 4.16）：缩放 / 行高 / 卡片高度 ─────────
-    private void UiScale_Click(object sender, MouseButtonEventArgs e)
+    private void UiScale_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not string tag) return;
+        if ((sender as Button)?.CommandParameter is not string tag) return;
         if (!double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
 
         _store.UiScale = v;
@@ -896,9 +861,9 @@ public partial class SettingsDialog : Window
         _onUiChanged?.Invoke();
     }
 
-    private void RowHeight_Click(object sender, MouseButtonEventArgs e)
+    private void RowHeight_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not string tag) return;
+        if ((sender as Button)?.CommandParameter is not string tag) return;
         if (!double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
 
         _store.ListRowHeight = v;
@@ -907,9 +872,9 @@ public partial class SettingsDialog : Window
         _onUiChanged?.Invoke();
     }
 
-    private void SidebarRowHeight_Click(object sender, MouseButtonEventArgs e)
+    private void SidebarRowHeight_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not string tag) return;
+        if ((sender as Button)?.CommandParameter is not string tag) return;
         if (!double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
 
         _store.SidebarRowHeight = v;
@@ -918,9 +883,9 @@ public partial class SettingsDialog : Window
         _onUiChanged?.Invoke();
     }
 
-    private void CardHeight_Click(object sender, MouseButtonEventArgs e)
+    private void CardHeight_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is not string tag) return;
+        if ((sender as Button)?.CommandParameter is not string tag) return;
         if (!double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
 
         _store.CardHeightBase = v;
@@ -930,10 +895,10 @@ public partial class SettingsDialog : Window
     }
 
     /// <summary>分区字号：按 x:Name 前缀判断是哪一区。</summary>
-    private void FontScale_Click(object sender, MouseButtonEventArgs e)
+    private void FontScale_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement fe) return;
-        if (fe.Tag is not string tag) return;
+        if (sender is not Button fe) return;
+        if (fe.CommandParameter is not string tag) return;
         if (!double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return;
 
         string name = fe.Name ?? "";
@@ -1024,14 +989,13 @@ public partial class SettingsDialog : Window
         _onUiChanged?.Invoke();
     }
 
-    /// <summary>把当前选中的那个药丸涂成强调色。</summary>
+    /// <summary>把当前选中的分段按鈕設為 Tag="on"。</summary>
     private void UpdateUiPills()
     {
-        void Mark(Border? b, bool on)
+        void Mark(Button? b, bool on)
         {
             if (b is null) return;
-            Services.UiRes.Set(b, System.Windows.Controls.Border.BackgroundProperty, on ? "AccentSoft" : "PanelBg");
-            Services.UiRes.Set(b, System.Windows.Controls.Border.BorderBrushProperty, on ? "Accent" : "PanelBorder");
+            b.Tag = on ? "on" : "off";
         }
 
         double scale = _store.UiScale;
@@ -1059,9 +1023,9 @@ public partial class SettingsDialog : Window
 
         void MarkFont(string prefix, double v)
         {
-            Mark(FindName(prefix + "90") as Border, Math.Abs(v - 0.9) < 0.01);
-            Mark(FindName(prefix + "100") as Border, Math.Abs(v - 1.0) < 0.01);
-            Mark(FindName(prefix + "115") as Border, Math.Abs(v - 1.15) < 0.01);
+            Mark(FindName(prefix + "90") as Button, Math.Abs(v - 0.9) < 0.01);
+            Mark(FindName(prefix + "100") as Button, Math.Abs(v - 1.0) < 0.01);
+            Mark(FindName(prefix + "115") as Button, Math.Abs(v - 1.15) < 0.01);
         }
 
         MarkFont("SideFont", _store.FontSideScale);
@@ -1069,13 +1033,13 @@ public partial class SettingsDialog : Window
         MarkFont("ListFont", _store.FontListScale);
         MarkFont("DetailFont", _store.FontDetailScale);
     }
-    private void Ok_Click(object sender, MouseButtonEventArgs e)
+    private void Ok_Click(object sender, RoutedEventArgs e)
     {
         DialogResult = true;
         Close();
     }
 
-    private void Cancel_Click(object sender, MouseButtonEventArgs e) => RevertAndCancel();
+    private void Cancel_Click(object sender, RoutedEventArgs e) => RevertAndCancel();
 
     private void RevertAndCancel()
     {
@@ -1093,6 +1057,16 @@ public partial class SettingsDialog : Window
     private void Root_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.LeftButton != MouseButtonState.Pressed) return;
+        var cur = e.OriginalSource as DependencyObject;
+        while (cur is not null)
+        {
+            if (cur is System.Windows.Controls.Primitives.ButtonBase
+                || cur is System.Windows.Controls.Primitives.TextBoxBase)
+                return;
+            cur = cur is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(cur)
+                : LogicalTreeHelper.GetParent(cur);
+        }
         try { DragMove(); } catch { }
     }
 }

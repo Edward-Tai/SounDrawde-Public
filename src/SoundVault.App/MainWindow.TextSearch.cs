@@ -32,7 +32,7 @@ public partial class MainWindow
         public long ElapsedMs { get; init; }
     }
 
-    private void AiModePill_Click(object sender, MouseButtonEventArgs e)
+    private void AiModePill_Click(object sender, RoutedEventArgs e)
     {
         _aiTextMode = !_aiTextMode;
         RefreshAiModePill();
@@ -46,13 +46,13 @@ public partial class MainWindow
 
         if (_aiTextMode)
         {
-            AiModePill.Style = (Style)FindResource("ClickPillOn");
+            AiModePill.Style = (Style)FindResource("BtnPillOn");
             AiModeText.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             Lang.SetText(SearchHint, "AI 白话搜音：直接输入描述按回车（例：重金属铁门关闭）…");
         }
         else
         {
-            AiModePill.Style = (Style)FindResource("ClickPill");
+            AiModePill.Style = (Style)FindResource("BtnPill");
             AiModeText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             Lang.SetText(SearchHint, "搜索音效、标签、拼音首字母…（~按意思找）");
         }
@@ -292,7 +292,7 @@ public partial class MainWindow
         return list;
     }
 
-    private void AiTextModePill_Click(object sender, MouseButtonEventArgs e)
+    private void AiTextModePill_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu
         {

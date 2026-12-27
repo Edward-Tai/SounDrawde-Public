@@ -68,6 +68,8 @@ public partial class MainWindow
         if (fav) UpdateFavSortButton();
 
         // 底部动作按钮：文案和可见性跟着页签走（UCS 没有新建动作，整条隐藏）
+        if (SideBottomWrap is not null)
+            SideBottomWrap.Visibility = ucs ? Visibility.Collapsed : Visibility.Visible;
         if (SideBottomAction is not null)
         {
             SideBottomAction.Visibility = ucs ? Visibility.Collapsed : Visibility.Visible;
@@ -121,10 +123,6 @@ public partial class MainWindow
         // 兜底：切完页签后，中间显示的东西必须属于这个页签（0 分頁空態除外）。
         // 否则会出现"点收藏/目录却还停在 UCS"（旧快照被恢复、或库没了导致默认视图什么都没做）。
         if (_tabs.Count > 0 && !IsSearchActive && !PaneShows(pane)) RestorePaneDefault(groups, fav, ucs);
-
-        // 底线要在布局跑完之后再量一次（启动那次页签宽度还是 0）
-        Dispatcher.BeginInvoke(new Action(UpdateSideTabLine),
-                               System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>
@@ -288,44 +286,8 @@ public partial class MainWindow
             : name;
     }
 
-    private void SideTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSideTabLine();
-
-    /// <summary>把当前页签的位置喂给左栏的底线（线在它下面断开，接住左右边框）。</summary>
-    private void UpdateSideTabLine()
-    {
-        if (SideTabLine is null) return;
-
-        var btn = _sidePane switch
-        {
-            "groups" => SideGroupTab,
-            "ucs" => SideUcsTab,
-            "fav" => SideFavTab,
-            _ => SideNavTab
-        };
-
-        if (btn is null || btn.ActualWidth <= 0)
-        {
-            SideTabLine.GapOnly = false;
-            SideTabLine.InvalidateVisual();
-            return;
-        }
-
-        try
-        {
-            // Button → StackPanel → Grid（页签条那一格）：位置要相对 Grid 量
-            var sp = System.Windows.Media.VisualTreeHelper.GetParent(btn) as StackPanel;
-            var grid = sp?.Parent as Grid;
-            UIElement target = grid is not null ? grid : btn;
-
-            var p = btn.TranslatePoint(new Point(0, 0), target);
-            SideTabLine.ActiveLeft = Math.Round(p.X);
-            SideTabLine.ActiveWidth = Math.Round(btn.ActualWidth);
-            SideTabLine.GapOnly = true;
-            SideTabLine.ShowActiveBox = false;
-            SideTabLine.InvalidateVisual();
-        }
-        catch { SideTabLine.GapOnly = false; }
-    }
+    /// <summary>左栏页签已改为分段胶囊槽，保留空方法以兼容旧调用点。</summary>
+    private void UpdateSideTabLine() { }
 
     // ── 整个文件夹加进群组（v1.0.4）────────────────────────────
     /// <summary>右键文件夹 → 选一个已有群组，或者新建一个。</summary>

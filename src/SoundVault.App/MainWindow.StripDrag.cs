@@ -25,12 +25,12 @@ public partial class MainWindow
 
     private string? _pillDragKey;
     private Point _pillDragOrigin;
-    private bool _pillDidDrag;
+    private bool _suppressPlayerPillClick;
     private bool _playerPillDragging;
 
     private Border? _stripDropLine;
     private Dictionary<string, Button>? _sideTabMap;
-    private Dictionary<string, (FrameworkElement Element, Action<object, MouseButtonEventArgs> Click)>? _playerPillMap;
+    private Dictionary<string, (Button Element, Action<object, RoutedEventArgs> Click)>? _playerPillMap;
 
     private void InitStripReordering()
     {
@@ -45,7 +45,7 @@ public partial class MainWindow
             ["fav"] = SideFavTab,
         };
 
-        _playerPillMap = new Dictionary<string, (FrameworkElement, Action<object, MouseButtonEventArgs>)>(StringComparer.OrdinalIgnoreCase)
+        _playerPillMap = new Dictionary<string, (Button, Action<object, RoutedEventArgs>)>(StringComparer.OrdinalIgnoreCase)
         {
             ["spot"] = (SpotDawPill, (s, ev) => SpotDawPill_Click(s, ev)),
             ["trim"] = (TrimSilencePill, (s, ev) => TrimSilencePill_Click(s, ev)),
@@ -99,21 +99,28 @@ public partial class MainWindow
             string k = key;
             var click = entry.Click;
             el.AllowDrop = true;
-            el.MouseLeftButtonDown += (_, e) =>
+            el.PreviewMouseLeftButtonDown += (_, e) =>
             {
                 _pillDragKey = k;
                 _pillDragOrigin = e.GetPosition(null);
-                _pillDidDrag = false;
                 _playerPillDragging = false;
-                el.CaptureMouse();
-                e.Handled = true;
+                _suppressPlayerPillClick = false;
             };
-            el.MouseMove += (_, e) => OnPlayerPillMouseMove(k, el, e);
-            el.MouseLeftButtonUp += (s, e) => OnPlayerPillMouseUp(k, el, click, s, e);
-            el.LostMouseCapture += (_, _) =>
+            el.PreviewMouseMove += (_, e) => OnPlayerPillPreviewMove(k, el, e);
+            el.PreviewMouseLeftButtonUp += (_, _) =>
             {
                 if (!_playerPillDragging && string.Equals(_pillDragKey, k, StringComparison.OrdinalIgnoreCase))
                     _pillDragKey = null;
+            };
+            el.Click += (s, e) =>
+            {
+                if (_suppressPlayerPillClick)
+                {
+                    _suppressPlayerPillClick = false;
+                    e.Handled = true;
+                    return;
+                }
+                click(s, e);
             };
             el.DragOver += (_, e) => OnStripItemDragOver(PlayerPillDragFormat, el, e);
             el.DragLeave += StripPanel_DragLeave;
@@ -138,8 +145,6 @@ public partial class MainWindow
             btn.Margin = i == 0 ? new Thickness(0) : new Thickness(4, 0, 0, 0);
             SideTabsPanel.Children.Add(btn);
         }
-
-        Dispatcher.BeginInvoke(new Action(UpdateSideTabLine), DispatcherPriority.Loaded);
     }
 
     private void ApplyPlayerPillOrder()
@@ -229,15 +234,14 @@ public partial class MainWindow
     }
 
     // ── 右下角膠囊拖曳 ──────────────────────────────────────────
-    private void OnPlayerPillMouseMove(string key, FrameworkElement el, MouseEventArgs e)
+    private void OnPlayerPillPreviewMove(string key, Button el, MouseEventArgs e)
     {
         if (e.LeftButton != MouseButtonState.Pressed || _playerPillDragging) return;
         if (!string.Equals(_pillDragKey, key, StringComparison.OrdinalIgnoreCase)) return;
         if (!ExceededDragThreshold(_pillDragOrigin, e.GetPosition(null))) return;
 
-        _pillDidDrag = true;
         _playerPillDragging = true;
-        if (el.IsMouseCaptured) el.ReleaseMouseCapture();
+        _suppressPlayerPillClick = true;
 
         double oldOpacity = el.Opacity;
         el.Opacity = 0.45;
@@ -250,30 +254,8 @@ public partial class MainWindow
             el.Opacity = oldOpacity;
             _playerPillDragging = false;
             _pillDragKey = null;
-            _pillDidDrag = false;
             HideStripDropLine();
         }
-    }
-
-    private void OnPlayerPillMouseUp(string key, FrameworkElement el, Action<object, MouseButtonEventArgs> click, object sender, MouseButtonEventArgs e)
-    {
-        bool isActive = string.Equals(_pillDragKey, key, StringComparison.OrdinalIgnoreCase);
-        bool didDrag = _pillDidDrag;
-        if (el.IsMouseCaptured) el.ReleaseMouseCapture();
-
-        if (!isActive) return;
-        _pillDragKey = null;
-        _pillDidDrag = false;
-
-        if (didDrag)
-        {
-            e.Handled = true;
-            return;
-        }
-
-        Point pos = e.GetPosition(el);
-        if (pos.X >= 0 && pos.X <= el.ActualWidth && pos.Y >= 0 && pos.Y <= el.ActualHeight)
-            click(sender, e);
     }
 
     private void PlayerPillsPanel_DragOver(object sender, DragEventArgs e)

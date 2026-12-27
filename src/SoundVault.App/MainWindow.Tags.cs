@@ -273,7 +273,7 @@ public partial class MainWindow
     }
 
     /// <summary>顶部那个 ＋：加一个自定义颜色（#RRGGBB 或 R,G,B）。</summary>
-    private void TagAddColor_Click(object sender, MouseButtonEventArgs e)
+    private void TagAddColor_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
 
@@ -411,7 +411,7 @@ public partial class MainWindow
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
         menu.IsOpen = true;
     }
-    private void TagAddGroup_Click(object sender, MouseButtonEventArgs e)
+    private void TagAddGroup_Click(object sender, RoutedEventArgs e)
     {
         string? name = Dialogs.InputDialog.Ask(this, "新建标签分组", "比如：情绪 / 材质 / 场景", "");
         if (string.IsNullOrWhiteSpace(name)) return;
@@ -720,7 +720,7 @@ public partial class MainWindow
         menu.IsOpen = true;
     }
 
-    private void TagFilter_Click(object sender, MouseButtonEventArgs e)
+    private void TagFilter_Click(object sender, RoutedEventArgs e)
     {
         _tagFilterMode = !_tagFilterMode;
         UpdateTagModeButtons();
@@ -728,7 +728,11 @@ public partial class MainWindow
 
     private void UpdateTagModeButtons()
     {
-        if (TagFilterBtn is not null) TagFilterBtn.Tag = _tagFilterMode ? "on" : "off";
+        if (TagFilterBtn is not null)
+        {
+            TagFilterBtn.Tag = _tagFilterMode ? "on" : "off";
+            TagFilterBtn.Style = (Style)FindResource(_tagFilterMode ? "BtnPillOn" : "BtnPill");
+        }
 
         if (TagModeHint is not null)
         {

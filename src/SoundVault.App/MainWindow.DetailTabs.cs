@@ -83,67 +83,14 @@ public partial class MainWindow
         DetailTitleBlock.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>
-    /// 把「选中页签的位置」喂给底线控件：它据此把底线在选中项处断开，并把三边框画在那个位置上。
-    /// 菜单位置变化（切页签、换语言、面板被关掉）都要重算一次。
-    /// </summary>
-    private void UpdateTabStripLine()
-    {
-        if (DetailTabLine is null || DetailTabStrip is null) return;
+    /// <summary>第二批已改用滿寬分段頁籤，不再繪製舊版底線缺口。</summary>
+    private void UpdateTabStripLine() { }
 
-        var btn = _detailTab switch
-        {
-            "tags" => DetailTabTagsBtn,
-            "fx"   => DetailTabFxBtn,      // v1.0.4.3：漏了这个分支 → 底线缺口会画到"详细信息"上
-            _ => DetailTabInfoBtn
-        };
-
-        if (btn is null || btn.Visibility != Visibility.Visible || btn.ActualWidth <= 0)
-        {
-            DetailTabLine.ShowActiveBox = false;   // 没有可框的页签：只留一条通线
-            DetailTabLine.GapOnly = false;
-            DetailTabLine.InvalidateVisual();
-            return;
-        }
-
-        try
-        {
-            var p = btn.TranslatePoint(new Point(0, 0), DetailTabStrip);
-            DetailTabLine.ActiveLeft = Math.Round(p.X);
-            DetailTabLine.ActiveWidth = Math.Round(btn.ActualWidth);
-
-            // v1.0.4：边框由页签自己的模板画（只有一圈），这里只负责把底线断开 —— 不再画第二圈框（重线）
-            DetailTabLine.ShowActiveBox = false;
-            DetailTabLine.GapOnly = true;
-            DetailTabLine.InvalidateVisual();
-
-            // 诊断（SV_TABLINE_LOG=1）：把"按钮底边"和"线画在哪一行"量出来，肉眼看不准时用数字
-            if (Environment.GetEnvironmentVariable("SV_TABLINE_LOG") == "1")
-            {
-                try
-                {
-                    var lineTop = DetailTabLine.TranslatePoint(new Point(0, 0), DetailTabStrip).Y;
-                    Services.Log.Info("页签线",
-                        $"按钮 x={p.X:0.0} y={p.Y:0.0} 高={btn.ActualHeight:0.0} 底边={p.Y + btn.ActualHeight:0.0} " +
-                        $"| 线元素 y={lineTop:0.0} 高={DetailTabLine.ActualHeight:0.0} " +
-                        $"| 线画在 y≈{lineTop + DetailTabLine.ActualHeight - 0.5:0.0} " +
-                        $"| 缝={(lineTop + DetailTabLine.ActualHeight - 0.5) - (p.Y + btn.ActualHeight):0.0}px");
-                }
-                catch { }
-            }
-        }
-        catch
-        {
-            DetailTabLine.ShowActiveBox = false;
-            DetailTabLine.GapOnly = false;
-        }
-    }
-
-    /// <summary>页签宽度一变（换语言、字号变化）就重新对齐。</summary>
-    private void DetailTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTabStripLine();
+    /// <summary>保留相容簽名（舊版底線頁籤寬度變動回呼）。</summary>
+    private void DetailTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) { }
 
     // ── 右下角的面板开关（对齐 Studio One 的浏览器按钮）────────────
-    private void DetailToggle_Click(object sender, MouseButtonEventArgs e)
+    private void DetailToggle_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         ToggleDetailPanel();
@@ -170,7 +117,9 @@ public partial class MainWindow
         if (DetailToggleFill is null) return;
 
         bool open = _detailOpen;
-        DetailToggleFill.Background = open ? TryBrush("Accent") : TryBrush("TextSecondary");
+        if (DetailToggleBtn is not null)
+            DetailToggleBtn.Style = (Style)FindResource(open ? "BtnPillOn" : "BtnPill");
+        DetailToggleFill.SetResourceReference(Border.BackgroundProperty, open ? "Accent" : "TextSecondary");
         DetailToggleFill.Opacity = open ? 1.0 : 0.35;
     }
 
