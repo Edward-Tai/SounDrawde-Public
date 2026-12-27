@@ -69,6 +69,8 @@
 
     <!-- 多語言切換與繁體中文（台灣慣用語）轉換 -->
     <Compile Include="..\..\src\SoundVault.App\Services\Lang.cs" Link="Services\Lang.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\AccentTheme.cs" Link="Services\AccentTheme.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SurfaceTheme.cs" Link="Services\SurfaceTheme.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\AiSidecarClient.cs" Link="Services\AiSidecarClient.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\AiEngineConfig.cs" Link="Services\AiEngineConfig.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\AiInstaller.cs" Link="Services\AiInstaller.cs" />
@@ -76,6 +78,7 @@
     <Compile Include="..\..\src\SoundVault.App\Services\PendingScanQueue.cs" Link="Services\PendingScanQueue.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\GroupFolderResolver.cs" Link="Services\GroupFolderResolver.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SidebarReorder.cs" Link="Services\SidebarReorder.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\StripOrder.cs" Link="Services\StripOrder.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ZoneKeyMap.cs" Link="Services\ZoneKeyMap.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ShortcutRegistry.cs" Link="Services\ShortcutRegistry.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SearchHitFolders.cs" Link="Services\SearchHitFolders.cs" />

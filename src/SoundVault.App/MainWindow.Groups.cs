@@ -28,7 +28,7 @@ public partial class MainWindow
     /// <summary>在某个群组下面建子群组。</summary>
     private void CreateSubGroup(Collection parent)
     {
-        var name = InputDialog.Ask(this, "新建子群组", $"放在「{parent.Name}」下面", "", "建好");
+        var name = InputDialog.Ask(this, "新建子类别", $"放在「{parent.Name}」下面", "", "建好");
         if (string.IsNullOrWhiteSpace(name)) return;
         name = name.Trim();
 
@@ -163,7 +163,7 @@ public partial class MainWindow
 
         _store.Save();
         RefreshCollections();
-        ShowToast(cols.Count > 1 ? $"已删除群组「{root.Name}」及 {cols.Count - 1} 个子群组" : $"已删除群组：{root.Name}");
+        ShowToast(cols.Count > 1 ? $"已删除类别「{root.Name}」及 {cols.Count - 1} 个子类别" : $"已删除类别：{root.Name}");
     }
 
     /// <summary>

@@ -10,7 +10,7 @@ using SoundVault.App.Services;
 namespace SoundVault.App.Dialogs;
 
 /// <summary>
-/// 設定頁「快捷鍵」分頁：列出全部 32 項視窗內快捷鍵（一律主鍵 + 副鍵雙槽位並列）與系統級全域熱鍵，
+/// 設定頁「快捷鍵」分頁：列出全部 32 項視窗內快捷鍵（一律主鍵 + 副鍵雙槽位並列），
 /// 支援搜尋過濾、即時按鍵錄製、衝突提示與堅持修改覆蓋原鍵、單項與全部重設，以及完整繁體中文化。
 /// </summary>
 public partial class SettingsDialog
@@ -42,58 +42,13 @@ public partial class SettingsDialog
         if (!MessageDialog.Confirm(
                 this,
                 Lang.T("恢复默认快捷键"),
-                Lang.T("确定将所有快捷键（含全局快捷键）恢复为默认值吗？"),
+                Lang.T("确定将所有快捷键恢复为默认值吗？"),
                 yesText: Lang.T("恢复默认"),
                 noText: Lang.T("取消")))
             return;
 
         _shortcutDraft = ShortcutRegistry.BuildEffectiveMap(null);
-        _hkMods = 0;
-        _hkVk = 0;
-        _hkName = "";
-        _hkDisabled = false;
-        HotKeyBox.Text = "Ctrl+Alt+S";
         RefreshShortcutsPage();
-    }
-
-    private string CurrentGlobalHotKeyDisplay() =>
-        _hkDisabled ? "" : (string.IsNullOrWhiteSpace(_hkName) ? "Ctrl+Alt+S" : _hkName);
-
-    private string GlobalHotKeyBoxText()
-    {
-        var disp = CurrentGlobalHotKeyDisplay();
-        return string.IsNullOrEmpty(disp) ? Lang.T("未设置") : disp;
-    }
-
-    private bool TryCommitGlobalHotKey(Key key, ModifierKeys mods)
-    {
-        var combo = HotKey.FromKey(key, mods);
-        if (combo is not { } c)
-        {
-            MessageDialog.Show(this, Lang.T("无效的全局快捷键"), Lang.T("全局快捷键需至少包含 Ctrl / Alt / Shift 修饰键之一。"));
-            RefreshShortcutsPage();
-            return false;
-        }
-
-        var stroke = new ShortcutStroke(key, mods);
-        var conflicts = ShortcutRegistry.FindConflicts(_shortcutDraft, ShortcutActionId.GlobalQuickWindow, 0, stroke, globalHotKeyName: null);
-        if (conflicts.Count > 0)
-        {
-            if (!ConfirmOverwriteConflicts(ShortcutRegistry.FormatStrokeDisplay(stroke), conflicts))
-            {
-                RefreshShortcutsPage();
-                return false;
-            }
-            ShortcutRegistry.ApplyStroke(_shortcutDraft, ShortcutActionId.GlobalQuickWindow, 0, stroke, clearConflicts: true);
-        }
-
-        _hkDisabled = false;
-        _hkMods = c.Mods;
-        _hkVk = c.Vk;
-        _hkName = c.Name;
-        HotKeyBox.Text = c.Name;
-        RefreshShortcutsPage();
-        return true;
     }
 
     private void RefreshShortcutsPage()
@@ -103,18 +58,7 @@ public partial class SettingsDialog
 
         string filter = (ShortcutFilterBox?.Text ?? "").Trim();
 
-        // 0. 全局快捷键卡片
-        string globalKeyDisp = CurrentGlobalHotKeyDisplay();
-        string globalShow = string.IsNullOrEmpty(globalKeyDisp) ? Lang.T("未设置") : globalKeyDisp;
-        if (MatchesShortcutFilter(filter, "全局快捷键", "快速唤出搜索浮窗", "系统级热键", globalShow))
-        {
-            var gCard = CreateShortcutGroupCard(Lang.T("全局快捷键"), showSlotHeaders: false);
-            var gPanel = (StackPanel)gCard.Child;
-            gPanel.Children.Add(BuildGlobalHotKeyRow(globalKeyDisp));
-            ShortcutsHost.Children.Add(gCard);
-        }
-
-        // 1..4 視窗內分組卡片
+        // 視窗內分組卡片
         var groups = new[]
         {
             ShortcutRegistry.GroupNav,
@@ -230,88 +174,6 @@ public partial class SettingsDialog
         Opacity = 0.5,
         Margin = new Thickness(0, 8, 0, 8)
     };
-
-    private Grid BuildGlobalHotKeyRow(string displayKey)
-    {
-        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var lbl = new TextBlock { Text = Lang.T("快速唤出搜索浮窗（系统级）"), Foreground = R("TextPrimary") };
-        lbl.SetResourceReference(TextBlock.FontSizeProperty, "FontSide");
-        var desc = new TextBlock { Text = Lang.T("任意软件中按下即可唤出或隐藏浮窗（与「常规」页同步）"), Foreground = R("TextTertiary") };
-        desc.SetResourceReference(TextBlock.FontSizeProperty, "FontCardMeta");
-        left.Children.Add(lbl);
-        left.Children.Add(desc);
-        Grid.SetColumn(left, 0);
-        grid.Children.Add(left);
-
-        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        bool globalDisabled = string.IsNullOrEmpty(displayKey);
-        var keyText = new TextBlock
-        {
-            Text = globalDisabled ? Lang.T("未设置") : displayKey,
-            Foreground = globalDisabled ? R("TextTertiary") : R("TextPrimary"),
-            VerticalAlignment = VerticalAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        keyText.SetResourceReference(TextBlock.FontSizeProperty, "FontDetailSmall");
-
-        var btn = new Border
-        {
-            MinWidth = 104,
-            Height = 28,
-            Padding = new Thickness(8, 0, 8, 0),
-            Margin = new Thickness(0, 0, 8, 0),
-            BorderThickness = new Thickness(1),
-            BorderBrush = R("PanelBorder"),
-            Background = R("SearchBg"),
-            Cursor = Cursors.Hand,
-            ToolTip = Lang.T("点击录制全局快捷键（需含 Ctrl / Alt / Shift 之一）"),
-            Child = keyText
-        };
-        btn.SetResourceReference(Border.CornerRadiusProperty, "R8");
-        btn.MouseLeftButtonDown += (_, e) =>
-        {
-            e.Handled = true;
-            BeginShortcutRecording(ShortcutActionId.GlobalQuickWindow, 0, btn, keyText);
-        };
-        btn.MouseRightButtonDown += (_, e) =>
-        {
-            e.Handled = true;
-            if (_shortcutRecording) CancelShortcutRecording();
-            var menu = new ContextMenu();
-            var clearItem = new MenuItem { Header = Lang.T("停用全局快捷键") };
-            clearItem.Click += (_, _) =>
-            {
-                _hkDisabled = true;
-                _hkMods = 0;
-                _hkVk = 0;
-                _hkName = "";
-                HotKeyBox.Text = Lang.T("未设置");
-                RefreshShortcutsPage();
-            };
-            var resetItem = new MenuItem { Header = Lang.T("恢复默认（Ctrl+Alt+S）") };
-            resetItem.Click += (_, _) => TryCommitGlobalHotKey(Key.S, ModifierKeys.Control | ModifierKeys.Alt);
-            menu.Items.Add(clearItem);
-            menu.Items.Add(resetItem);
-            menu.PlacementTarget = btn;
-            menu.IsOpen = true;
-        };
-        right.Children.Add(btn);
-
-        bool isDefault = !_hkDisabled && (string.IsNullOrEmpty(_hkName) || string.Equals(_hkName, "Ctrl+Alt+S", StringComparison.OrdinalIgnoreCase));
-        var resetBtn = BuildMiniResetButton(!isDefault, Lang.T("恢复默认（Ctrl+Alt+S）"), () =>
-        {
-            TryCommitGlobalHotKey(Key.S, ModifierKeys.Control | ModifierKeys.Alt);
-        });
-        right.Children.Add(resetBtn);
-
-        Grid.SetColumn(right, 1);
-        grid.Children.Add(right);
-        return grid;
-    }
 
     private Grid BuildShortcutRow(ShortcutDef def)
     {
@@ -467,12 +329,6 @@ public partial class SettingsDialog
 
     private void BeginShortcutRecording(string actionId, int slotIndex, Border border, TextBlock text)
     {
-        if (_recording)
-        {
-            _recording = false;
-            PreviewKeyDown -= CaptureKeys;
-            HotKeyBox.Text = GlobalHotKeyBoxText();
-        }
         if (_shortcutRecording) CancelShortcutRecording();
 
         _shortcutRecording = true;
@@ -528,18 +384,11 @@ public partial class SettingsDialog
             return;
         }
 
-        if (string.Equals(actionId, ShortcutActionId.GlobalQuickWindow, StringComparison.OrdinalIgnoreCase))
-        {
-            TryCommitGlobalHotKey(key, mods);
-            return;
-        }
-
         TryCommitShortcut(actionId, slotIdx, new ShortcutStroke(key, mods));
     }
 
     private void ResetActionToDefaultWithConflictCheck(ShortcutDef def)
     {
-        var globalDisp = CurrentGlobalHotKeyDisplay();
         var pending = new List<(int SlotIdx, ShortcutStroke Stroke, IReadOnlyList<ShortcutConflict> Conflicts)>();
         var allConflicts = new List<ShortcutConflict>();
         var displayKeys = new List<string>();
@@ -547,7 +396,7 @@ public partial class SettingsDialog
         for (int i = 0; i < def.DefaultKeys.Length; i++)
         {
             if (!ShortcutRegistry.TryParseStroke(def.DefaultKeys[i], out var stroke)) continue;
-            var conflicts = ShortcutRegistry.FindConflicts(_shortcutDraft, def.Id, i, stroke, globalDisp);
+            var conflicts = ShortcutRegistry.FindConflicts(_shortcutDraft, def.Id, i, stroke);
             pending.Add((i, stroke, conflicts));
             if (conflicts.Count > 0)
             {
@@ -568,27 +417,16 @@ public partial class SettingsDialog
 
         // 先清除舊有空預設槽位，再逐一寫入預設鍵並清掉衝突對象
         _shortcutDraft[def.Id] = new string[def.DefaultKeys.Length];
-        bool disableGlobal = false;
         foreach (var (slotIdx, stroke, conflicts) in pending)
         {
             ShortcutRegistry.ApplyStroke(_shortcutDraft, def.Id, slotIdx, stroke, clearConflicts: allConflicts.Count > 0);
-            if (conflicts.Any(c => c.IsGlobalHotKey)) disableGlobal = true;
-        }
-
-        if (disableGlobal)
-        {
-            _hkDisabled = true;
-            _hkMods = 0;
-            _hkVk = 0;
-            _hkName = "";
-            HotKeyBox.Text = Lang.T("未设置");
         }
         RefreshShortcutsPage();
     }
 
     private void TryCommitShortcut(string actionId, int slotIdx, ShortcutStroke stroke)
     {
-        var conflicts = ShortcutRegistry.FindConflicts(_shortcutDraft, actionId, slotIdx, stroke, CurrentGlobalHotKeyDisplay());
+        var conflicts = ShortcutRegistry.FindConflicts(_shortcutDraft, actionId, slotIdx, stroke);
         if (conflicts.Count > 0)
         {
             if (!ConfirmOverwriteConflicts(ShortcutRegistry.FormatStrokeDisplay(stroke), conflicts))
@@ -598,14 +436,6 @@ public partial class SettingsDialog
             }
 
             ShortcutRegistry.ApplyStroke(_shortcutDraft, actionId, slotIdx, stroke, clearConflicts: true);
-            if (conflicts.Any(c => c.IsGlobalHotKey))
-            {
-                _hkDisabled = true;
-                _hkMods = 0;
-                _hkVk = 0;
-                _hkName = "";
-                HotKeyBox.Text = Lang.T("未设置");
-            }
         }
         else
         {

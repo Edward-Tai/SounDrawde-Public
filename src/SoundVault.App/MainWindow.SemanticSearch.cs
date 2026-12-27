@@ -148,7 +148,7 @@ public partial class MainWindow
     private void ResetExternalSimilarBorder()
     {
         if (ExternalSimilarDash is null) return;
-        ExternalSimilarDash.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBorder");
+        ExternalSimilarDash.ClearValue(System.Windows.Shapes.Shape.StrokeProperty);
         ExternalSimilarDash.StrokeThickness = 1;
     }
 

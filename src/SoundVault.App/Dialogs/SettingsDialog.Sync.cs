@@ -189,11 +189,6 @@ public partial class SettingsDialog
         AutoTrimSilenceBox.IsChecked = _store.AutoTrimSilence;
         _autoTrimDb = Audio.SilenceTrimmer.NormalizeThresholdDb(_store.AutoTrimThresholdDb);
         UpdateTrimThreshPills();
-        _hkMods = _store.HotKeyMods;
-        _hkVk = _store.HotKeyVk;
-        _hkName = _store.HotKeyName;
-        _hkDisabled = _store.HotKeyDisabled;
-        HotKeyBox.Text = GlobalHotKeyBoxText();
         InitShortcutsPage(_store);
         UpdateUiPills();
     }

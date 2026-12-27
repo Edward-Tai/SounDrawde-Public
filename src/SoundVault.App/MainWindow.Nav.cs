@@ -327,7 +327,7 @@ public partial class MainWindow
                 var col = FindCollection(e.CollectionId);
                 if (col is null)
                 {
-                    ShowToast("该群组已不存在");
+                    ShowToast("该类别已不存在");
                     return;
                 }
                 InvalidateViewSig();
@@ -557,7 +557,8 @@ public partial class MainWindow
             if (SidebarToggleBtn is not null)
             {
                 SidebarToggleBtn.Content = "\uE76C";          // ›
-                SidebarToggleBtn.ToolTip = "展开左栏（Ctrl+B）";
+                SidebarToggleBtn.ToolTip = Services.Lang.T("展开左栏（Ctrl+B）");
+                System.Windows.Automation.AutomationProperties.SetName(SidebarToggleBtn, Services.Lang.T("展开左侧栏"));
             }
         }
         else
@@ -587,7 +588,8 @@ public partial class MainWindow
             if (SidebarToggleBtn is not null)
             {
                 SidebarToggleBtn.Content = "\uE700";          // ☰
-                SidebarToggleBtn.ToolTip = "收起左栏（Ctrl+B）";
+                SidebarToggleBtn.ToolTip = Services.Lang.T("收起左栏（Ctrl+B）");
+                System.Windows.Automation.AutomationProperties.SetName(SidebarToggleBtn, Services.Lang.T("收起左侧栏"));
             }
         }
 

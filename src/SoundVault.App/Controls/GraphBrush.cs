@@ -25,10 +25,20 @@ internal static class GraphBrush
 
     public static Brush Get(FrameworkElement el, string key) => Get(el, key, null);
 
+    private static readonly DashStyle GridDash = CreateGridDash();
+
+    private static DashStyle CreateGridDash()
+    {
+        var d = new DashStyle(new double[] { 2, 3 }, 0);
+        d.Freeze();
+        return d;
+    }
+
     /// <summary>自绘网格（曲线控件共用）。</summary>
     public static void DrawGrid(DrawingContext dc, double w, double h, Brush grid, int rows, int cols)
     {
-        var pen = new Pen(grid, 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
+        var pen = new Pen(grid, 1) { DashStyle = GridDash };
+        if (pen.CanFreeze) pen.Freeze();
 
         for (int i = 1; i < rows; i++)
         {

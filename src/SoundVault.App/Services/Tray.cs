@@ -6,19 +6,18 @@ using WinForms = System.Windows.Forms;
 
 namespace SoundVault.App.Services;
 
-/// <summary>托盘图标：左键开主窗，右键菜单（打开 / 快捷搜索 / 退出）。</summary>
+/// <summary>托盘图标：左键开主窗，右键菜单（打开 / 退出）。</summary>
 public sealed class Tray : IDisposable
 {
     private WinForms.NotifyIcon? _icon;
     private Window? _owner;
 
-    public void Install(Window owner, Action open, Action quickSearch, Action quit)
+    public void Install(Window owner, Action open, Action quit)
     {
         _owner = owner;
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add(Lang.T("打开声渊"), null, (_, _) => open());
-        menu.Items.Add(Lang.T("快捷搜索"), null, (_, _) => quickSearch());
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Lang.T("退出"), null, (_, _) => quit());
 

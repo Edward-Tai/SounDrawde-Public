@@ -66,9 +66,29 @@ public partial class MainWindow
     /// 导入一个库。顺序改成「先扫描、扫完再出现」：
     /// 以前是先插进左栏、立刻切视图，然后才扫描 —— 用户看到的是"空库 + 忽然跳出进度条"。
     /// </summary>
+    private enum ScanOutcome { Completed, Cancelled, Failed }
+
     private async Task AddLibraryAsync(string root, bool select = true)
     {
         Services.Log.Info("导入", $"开始添加库 root={root}");
+
+        string norm = Indexer.Normalize(root);
+        if (_libs.TryGetValue(norm, out var existingLib))
+        {
+            ShowToast($"素材库「{existingLib.Name}」已在目录中");
+            if (select) ShowLibrary(existingLib.RootPath);
+            return;
+        }
+        var owner = _libs.Keys
+            .Where(k => norm.StartsWith(k.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(k => k.Length)
+            .FirstOrDefault();
+        if (owner is not null && _libs.TryGetValue(owner, out var ownerLib))
+        {
+            ShowToast($"此文件夹已包含在素材库「{ownerLib.Name}」中");
+            if (select) ShowLibrary(ownerLib.RootPath);
+            return;
+        }
 
         var pack = PackScanner.Scan(root);
         if (pack.Version.Length > 0 || pack.Name.Length > 0)
@@ -91,10 +111,10 @@ public partial class MainWindow
             return;
         }
 
-        bool cancelled = await ScanRootAsync(root);
-        if (cancelled)
+        var outcome = await ScanRootAsync(root);
+        if (outcome != ScanOutcome.Completed)
         {
-            Services.Log.Info("导入", "扫描被取消，不添加这个库");
+            Services.Log.Info("导入", $"扫描未完成（{outcome}），不添加这个库");
             return;
         }
 
@@ -120,10 +140,10 @@ public partial class MainWindow
         ShowPackInfo(root);
     }
 
-    /// <summary>扫描单个库；返回 true 表示被用户取消（调用方不该继续导入）。</summary>
-    private async Task<bool> ScanRootAsync(string root)
+    /// <summary>扫描单个库；返回完成、取消或失败。</summary>
+    private async Task<ScanOutcome> ScanRootAsync(string root)
     {
-        if (_indexer is null) return false;
+        if (_indexer is null) return ScanOutcome.Failed;
 
         _scanRunning = true;
         _scanCts = new CancellationTokenSource();
@@ -139,7 +159,11 @@ public partial class MainWindow
             catch (Exception ex)
             {
                 CrashLog("扫描失败：" + root + "\n" + ex);
-                return false;
+                Dialogs.MessageDialog.Show(this, "扫描文件夹失败",
+                    $"无法扫描「{Path.GetFileName(root.TrimEnd('\\', '/'))}」：\n{ex.Message}\n\n" +
+                    "请确认文件夹存在且有读取权限，或导出诊断包查看详细日志。",
+                    "知道了", () => { });
+                return ScanOutcome.Failed;
             }
 
             LogStartup($"扫描 {Path.GetFileName(root)}：共 {result.Total} 个 / 新增 {result.Added} / 变更 {result.Changed} / 移除 {result.Removed} / {result.Elapsed.TotalMilliseconds:0} ms");
@@ -147,10 +171,10 @@ public partial class MainWindow
             if (result.Cancelled)
             {
                 ShowToast("已取消扫描");
-                return true;
+                return ScanOutcome.Cancelled;
             }
 
-            return false;
+            return ScanOutcome.Completed;
         }
         finally
         {
@@ -345,7 +369,7 @@ public partial class MainWindow
         }
 
         // v1.0.4：整个文件夹（含子文件夹）加进群组 —— 不用一条条挑
-        var toGroup = new MenuItem { Header = "整个文件夹加入群组…" };
+        var toGroup = new MenuItem { Header = "整个文件夹加入类别…" };
         toGroup.Click += (_, _) => ShowAddFolderToGroupMenu(node);
         menu.Items.Add(toGroup);
 
@@ -482,27 +506,37 @@ public partial class MainWindow
             if (first.Root is not null) ShowLibrary(first.RootPath);
         }
     }
-/// <summary>底部动作按钮：按当前页签分发（目录建库 / 群组新建群组 / 收藏新建收藏夹）。</summary>
-    private void SideBottom_Click(object sender, MouseButtonEventArgs e)
+/// <summary>底部动作按钮：按当前页签分发（目录建库 / 类别新建类别 / 收藏新建收藏夹）。</summary>
+    private void SideBottom_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-
-        if (_sidePane == "groups") CollectionNew_Click(sender, e);
-        else if (_sidePane == "fav") FavFolderNew_Click(sender, e);
-        else AddLibrary_Click(sender, e);
+        if (_sidePane == "groups") CreateNewCollection();
+        else if (_sidePane == "fav") CreateFavFolder(preset: null);
+        else _ = OpenAddLibraryDialogAsync();
+        FocusKeyboard(true);
     }
 
-private async void AddLibrary_Click(object sender, MouseButtonEventArgs e)
+    private async Task OpenAddLibraryDialogAsync()
     {
-        var dlg = new OpenFolderDialog { Title = "选择一个素材包文件夹" };
+        var dlg = new OpenFolderDialog { Title = Lang.T("选择一个素材包文件夹") };
         if (dlg.ShowDialog() == true) await AddLibraryAsync(dlg.FolderName);
+    }
+
+    private async void AddLibrary_Click(object sender, MouseButtonEventArgs e)
+    {
+        await OpenAddLibraryDialogAsync();
+    }
+
+    private async void AddLibraryBtn_Click(object sender, RoutedEventArgs e)
+    {
+        await OpenAddLibraryDialogAsync();
     }
     /// <summary>诊断用：左栏任何鼠标按下都会经过这里，先看点击到底落到哪一层。</summary>
     private bool _sidebarUserClick;
 
     private void Sidebar_PreviewDown(object sender, MouseButtonEventArgs e)
     {
-        _keyZone = KeyZone.Sidebar;
+        SetKeyZone(KeyZone.Sidebar);
         var src = e.OriginalSource as DependencyObject;
         var name = (src as FrameworkElement)?.Name ?? "";
         var type = src?.GetType().Name ?? "?";

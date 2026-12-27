@@ -11,6 +11,16 @@ namespace SoundVault.App.Controls;
 /// <summary>压缩：输入→输出传输曲线。左右拖改阈值，上下拖改补偿增益，滚轮改比率。</summary>
 public sealed class CompCanvas : FrameworkElement
 {
+    private static readonly Typeface UiFace = new("Segoe UI");
+    private static readonly DashStyle Dash33 = CreateFrozenDash(3, 3);
+
+    private static DashStyle CreateFrozenDash(double a, double b)
+    {
+        var d = new DashStyle(new double[] { a, b }, 0);
+        d.Freeze();
+        return d;
+    }
+
     private CompEffect? _fx;
     private bool _dragging;
 
@@ -65,7 +75,8 @@ public sealed class CompCanvas : FrameworkElement
         GraphBrush.DrawGrid(dc, w, h, grid, 4, 4);
 
         // 1:1 参考线
-        var refPen = new Pen(faint, 0.8) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
+        var refPen = new Pen(faint, 0.8) { DashStyle = Dash33 };
+        refPen.Freeze();
         dc.DrawLine(refPen, new Point(0, h), new Point(w, 0));
 
         if (_fx is null) return;
@@ -84,17 +95,22 @@ public sealed class CompCanvas : FrameworkElement
             }
         }
         geo.Freeze();
-        dc.DrawGeometry(null, new Pen(accent, 1.6), geo);
+        var curvePen = new Pen(accent, 1.6);
+        curvePen.Freeze();
+        dc.DrawGeometry(null, curvePen, geo);
 
         // 阈值点：曲线上 (T, out(T)) 处画一个点
         double tIn = _fx.ThreshDb;
         double tOut = TransferDb(tIn, _fx.ThreshDb, _fx.Ratio, _fx.KneeDb, _fx.MakeupDb);
         var tp = new Point(DbToX(tIn, w), DbToY(tOut, h));
-        dc.DrawEllipse(Brushes.White, new Pen(accent, 1.4), tp, 5.5, 5.5);
+        var nodePen = new Pen(accent, 1.4);
+        nodePen.Freeze();
+        dc.DrawEllipse(Brushes.White, nodePen, tp, 5.5, 5.5);
 
-        var ft = new FormattedText($"阈值 {tIn:0.#} dB · 比率 {_fx.Ratio:0.#}:1",
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var ft = new FormattedText(Services.Lang.T($"阈值 {tIn:0.#} dB · 比率 {_fx.Ratio:0.#}:1"),
             System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), 8.5, faint, 1.0);
+            UiFace, 8.5, faint, dpi);
         dc.DrawText(ft, new Point(4, 3));
     }
 
@@ -121,6 +137,14 @@ public sealed class CompCanvas : FrameworkElement
             ReleaseMouseCapture();
             Changed?.Invoke();
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_dragging) return;
+        _dragging = false;
+        Changed?.Invoke();
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
@@ -154,6 +178,16 @@ public sealed class CompCanvas : FrameworkElement
 /// <summary>失真：波形塑形曲线。上下拖改驱动，滚轮改干湿。</summary>
 public sealed class DriveCanvas : FrameworkElement
 {
+    private static readonly Typeface UiFace = new("Segoe UI");
+    private static readonly DashStyle Dash33 = CreateFrozenDash(3, 3);
+
+    private static DashStyle CreateFrozenDash(double a, double b)
+    {
+        var d = new DashStyle(new double[] { a, b }, 0);
+        d.Freeze();
+        return d;
+    }
+
     private DriveEffect? _fx;
     private bool _dragging;
 
@@ -201,7 +235,8 @@ public sealed class DriveCanvas : FrameworkElement
         dc.DrawRoundedRectangle(bg, null, new Rect(0, 0, w, h), 8, 8);
         GraphBrush.DrawGrid(dc, w, h, grid, 4, 4);
 
-        var refPen = new Pen(faint, 0.8) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
+        var refPen = new Pen(faint, 0.8) { DashStyle = Dash33 };
+        refPen.Freeze();
         dc.DrawLine(refPen, new Point(0, h), new Point(w, 0));
 
         if (_fx is null) return;
@@ -220,12 +255,15 @@ public sealed class DriveCanvas : FrameworkElement
             }
         }
         geo.Freeze();
-        dc.DrawGeometry(null, new Pen(accent, 1.6), geo);
+        var curvePen = new Pen(accent, 1.6);
+        curvePen.Freeze();
+        dc.DrawGeometry(null, curvePen, geo);
 
         string[] names = { "软削", "硬削", "管味", "比特" };
-        var ft = new FormattedText($"{names[Math.Clamp(_fx.Mode, 0, 3)]} · 驱动 {_fx.DriveDb:0.#} dB · 干湿 {_fx.MixPct:0}%",
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var ft = new FormattedText(Services.Lang.T($"{names[Math.Clamp(_fx.Mode, 0, 3)]} · 驱动 {_fx.DriveDb:0.#} dB · 干湿 {_fx.MixPct:0}%"),
             System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), 8.5, faint, 1.0);
+            UiFace, 8.5, faint, dpi);
         dc.DrawText(ft, new Point(4, 3));
     }
 
@@ -254,6 +292,14 @@ public sealed class DriveCanvas : FrameworkElement
         }
     }
 
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_dragging) return;
+        _dragging = false;
+        Changed?.Invoke();
+    }
+
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         if (_fx is null) return;
@@ -279,6 +325,16 @@ public sealed class DriveCanvas : FrameworkElement
 /// <summary>空间/距离：0–50 m 扫描，画干声占比与低通截止，横向拖动改距离。</summary>
 public sealed class SpaceCanvas : FrameworkElement
 {
+    private static readonly Typeface UiFace = new("Segoe UI");
+    private static readonly DashStyle Dash43 = CreateFrozenDash(4, 3);
+
+    private static DashStyle CreateFrozenDash(double a, double b)
+    {
+        var d = new DashStyle(new double[] { a, b }, 0);
+        d.Freeze();
+        return d;
+    }
+
     private SpaceEffect? _fx;
     private bool _dragging;
 
@@ -326,7 +382,9 @@ public sealed class SpaceCanvas : FrameworkElement
             }
         }
         dry.Freeze();
-        dc.DrawGeometry(null, new Pen(accent, 1.6), dry);
+        var dryPen = new Pen(accent, 1.6);
+        dryPen.Freeze();
+        dc.DrawGeometry(null, dryPen, dry);
 
         // 低通截止（0–20 kHz，归一化）
         var damp = new StreamGeometry();
@@ -342,18 +400,25 @@ public sealed class SpaceCanvas : FrameworkElement
             }
         }
         damp.Freeze();
-        dc.DrawGeometry(null, new Pen(faint, 1.2) { DashStyle = new DashStyle(new double[] { 4, 3 }, 0) }, damp);
+        var dampPen = new Pen(faint, 1.2) { DashStyle = Dash43 };
+        dampPen.Freeze();
+        dc.DrawGeometry(null, dampPen, damp);
 
         // 当前位置竖线 + 手柄
         double x = Math.Clamp(_fx.Dist, 0, 50) / 50 * w;
-        dc.DrawLine(new Pen(accent, 1.2) { DashStyle = DashStyles.Dash }, new Point(x, 0), new Point(x, h));
-        dc.DrawEllipse(Brushes.White, new Pen(accent, 1.4), new Point(x, h - DryGain(_fx.Dist) * (h - 14) - 2), 5, 5);
+        var posPen = new Pen(accent, 1.2) { DashStyle = DashStyles.Dash };
+        posPen.Freeze();
+        dc.DrawLine(posPen, new Point(x, 0), new Point(x, h));
+        var nodePen = new Pen(accent, 1.4);
+        nodePen.Freeze();
+        dc.DrawEllipse(Brushes.White, nodePen, new Point(x, h - DryGain(_fx.Dist) * (h - 14) - 2), 5, 5);
 
         string[] env = { "关", "小房间", "中厅", "大厅", "教堂", "室外", "隧道", "水下", "板式" };
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var ft = new FormattedText(
-            $"{(env[Math.Clamp(_fx.Env, 0, 8)])} · {_fx.Dist:0.#} m · 干声 {DryGain(_fx.Dist) * 100:0}% · 低通 {DampEff(_fx.DampHz, _fx.Dist):0} Hz",
+            Services.Lang.T($"{(env[Math.Clamp(_fx.Env, 0, 8)])} · {_fx.Dist:0.#} m · 干声 {DryGain(_fx.Dist) * 100:0}% · 低通 {DampEff(_fx.DampHz, _fx.Dist):0} Hz"),
             System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), 8.5, faint, 1.0);
+            UiFace, 8.5, faint, dpi);
         dc.DrawText(ft, new Point(4, 3));
     }
 
@@ -380,6 +445,14 @@ public sealed class SpaceCanvas : FrameworkElement
             ReleaseMouseCapture();
             Changed?.Invoke();
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_dragging) return;
+        _dragging = false;
+        Changed?.Invoke();
     }
 
     private void Apply(Point p)

@@ -36,6 +36,8 @@ public partial class MainWindow
             PruneDefaultLimiterChains();
             FillPresetBox();
             UpdateDragApplyText();
+            UpdatePreviewLenText();
+            UpdateAbText();
             RebuildFxPanes();
         }
         catch (Exception ex) { Services.Log.Warn("效果台", "初始化失败", ex); }
@@ -81,13 +83,13 @@ public partial class MainWindow
         if (FxPresetBox is null) return;
 
         FxPresetBox.Items.Clear();
-        FxPresetBox.Items.Add("（不用预设）");
+        FxPresetBox.Items.Add(Services.Lang.T("（不用预设）"));
 
         foreach (var g in BuiltinPresets.Groups())
         {
-            FxPresetBox.Items.Add("── " + g + " ──");
+            FxPresetBox.Items.Add("── " + Services.Lang.T(g) + " ──");
             foreach (var p in BuiltinPresets.All().Where(x => x.Group == g))
-                FxPresetBox.Items.Add(p.Name);
+                FxPresetBox.Items.Add(Services.Lang.T(p.Name));
         }
 
         foreach (var custom in _store.FxPresets.Keys.OrderBy(k => k))
@@ -99,7 +101,7 @@ public partial class MainWindow
     private void FxPreset_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (FxPresetBox?.SelectedItem is not string name) return;
-        if (name.StartsWith("──") || name.StartsWith("（")) return;
+        if (name.StartsWith("──") || name.StartsWith("（") || name.StartsWith("(")) return;
 
         try
         {
@@ -114,7 +116,7 @@ public partial class MainWindow
             }
             else
             {
-                var preset = BuiltinPresets.All().FirstOrDefault(p => p.Name == name);
+                var preset = BuiltinPresets.All().FirstOrDefault(p => p.Name == name || Services.Lang.T(p.Name) == name);
                 if (preset is not null) _fxExport = preset.Chain.Clone();
             }
 
@@ -203,9 +205,9 @@ public partial class MainWindow
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "导出预设",
+            Title = Services.Lang.T("导出预设"),
             Filter = Services.Lang.T("声渊预设") + "|*.svpreset.json|JSON|*.json",
-            FileName = (_fxExport.Name.Length > 0 ? _fxExport.Name : "我的预设") + ".svpreset.json"
+            FileName = (_fxExport.Name.Length > 0 ? _fxExport.Name : Services.Lang.T("我的预设")) + ".svpreset.json"
         };
 
         if (dlg.ShowDialog() != true) return;
@@ -224,8 +226,8 @@ public partial class MainWindow
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "导入预设",
-            Filter = "音效预设|*.json;*.svpreset.json|所有文件|*.*"
+            Title = Services.Lang.T("导入预设"),
+            Filter = Services.Lang.T("音效预设") + "|*.json;*.svpreset.json|" + Services.Lang.T("所有文件") + "|*.*"
         };
 
         if (dlg.ShowDialog() != true) return;
@@ -268,7 +270,7 @@ public partial class MainWindow
     private void UpdatePreviewLenText()
     {
         if (FxPreviewLenText is null) return;
-        FxPreviewLenText.Text = $"试听 {_store.FxPreviewSeconds:0.#}s";
+        FxPreviewLenText.Text = $"{Services.Lang.T("试听")} {_store.FxPreviewSeconds:0.#}s";
     }
     private void FxClearPreset_Click(object sender, MouseButtonEventArgs e)
     {
@@ -347,19 +349,22 @@ public partial class MainWindow
 
         BuildChainUi(_fxMonitor, FxMonitorPanel, true);
         BuildChainUi(_fxExport, FxExportPanel, false);
+        Services.Lang.ApplyTo(FxMonitorPanel);
+        Services.Lang.ApplyTo(FxExportPanel);
     }
 
     private void BuildChainUi(EffectChain chain, Panel host, bool monitor)
     {
         if (chain.Items.Count == 0)
         {
-            host.Children.Add(new TextBlock
+            var empty = new TextBlock
             {
-                Text = monitor ? "（空）试听时不做额外处理" : "（空）导出时就是原文件",
+                Text = Services.Lang.T(monitor ? "（空）试听时不做额外处理" : "（空）导出时就是原文件"),
                 FontSize = Services.Typo.CardMeta,
-                Margin = new Thickness(2, 4, 0, 4),
-                Foreground = (Brush)FindResource("TextTertiary")
-            });
+                Margin = new Thickness(2, 4, 0, 4)
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
+            host.Children.Add(empty);
             return;
         }
 
@@ -373,11 +378,11 @@ public partial class MainWindow
         {
             CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1),
-            BorderBrush = (Brush)FindResource("CardBorder"),
-            Background = (Brush)FindResource("CardBg"),
             Padding = new Thickness(8, 6, 8, 6),
             Margin = new Thickness(0, 0, 0, 6)
         };
+        card.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
+        card.SetResourceReference(Border.BackgroundProperty, "CardBg");
 
         var root = new StackPanel();
         card.Child = root;
@@ -394,18 +399,18 @@ public partial class MainWindow
             FontSize = Services.Typo.CardMeta,
             Width = 14,
             Margin = new Thickness(0, 0, 6, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource("Accent")
+            VerticalAlignment = VerticalAlignment.Center
         };
+        idx.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
         head.Children.Add(idx);
 
         var title = new TextBlock
         {
             Text = fx.DisplayName,
             FontSize = Services.Typo.DetailSmall,
-            VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource(fx.Enabled ? "TextPrimary" : "TextTertiary")
+            VerticalAlignment = VerticalAlignment.Center
         };
+        title.SetResourceReference(TextBlock.ForegroundProperty, fx.Enabled ? "TextPrimary" : "TextTertiary");
         Grid.SetColumn(title, 1);
         head.Children.Add(title);
 
@@ -493,9 +498,9 @@ public partial class MainWindow
             Text = "拖动圆点改频率/增益 · 滚轮改 Q · 右键把该段归零 · 左右竖线拖低切/高切",
             FontSize = Services.Typo.CardMeta,
             Margin = new Thickness(2, 4, 0, 2),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("TextTertiary")
+            TextWrapping = TextWrapping.Wrap
         };
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
         box.Children.Add(hint);
 
         // 低切斜率 + 输出增益（这两项不适合画在曲线上）
@@ -506,9 +511,9 @@ public partial class MainWindow
 
         var lab = new TextBlock
         {
-            Text = "低切斜率", FontSize = Services.Typo.CardMeta, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource("TextSecondary")
+            Text = "低切斜率", FontSize = Services.Typo.CardMeta, VerticalAlignment = VerticalAlignment.Center
         };
+        lab.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
         row.Children.Add(lab);
 
         var slope = new ComboBox { FontSize = Services.Typo.CardMeta, Height = 20, VerticalContentAlignment = VerticalAlignment.Center };
@@ -547,7 +552,7 @@ public partial class MainWindow
     {
         if (FxDragApplyText is null) return;
 
-        FxDragApplyText.Text = _store.DragAppliesExportChain ? "拖出带效果：开" : "拖出带效果：关";
+        FxDragApplyText.Text = Services.Lang.T(_store.DragAppliesExportChain ? "拖出带效果：开" : "拖出带效果：关");
         if (FxDragApplyPill is not null)
         {
             // 用动态资源引用：换肤后自动跟着变（直接赋 FindResource 的本地值会留在旧主题）
@@ -730,7 +735,7 @@ public partial class MainWindow
 
         if (_fxDropTarget is not null)
         {
-            _fxDropTarget.BorderBrush = (Brush)FindResource("CardBorder");
+            _fxDropTarget.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
             _fxDropTarget.BorderThickness = new Thickness(1);
         }
 
@@ -738,7 +743,7 @@ public partial class MainWindow
 
         if (_fxDropTarget is not null)
         {
-            _fxDropTarget.BorderBrush = (Brush)FindResource("Accent");
+            _fxDropTarget.SetResourceReference(Border.BorderBrushProperty, "Accent");
             _fxDropTarget.BorderThickness = new Thickness(2);
         }
     }
@@ -767,7 +772,7 @@ public partial class MainWindow
         {
             try
             {
-                _fxDropTarget.BorderBrush = (Brush)FindResource("CardBorder");
+                _fxDropTarget.SetResourceReference(Border.BorderBrushProperty, "CardBorder");
                 _fxDropTarget.BorderThickness = new Thickness(1);
             }
             catch { }
@@ -836,14 +841,15 @@ public partial class MainWindow
     {
         var box = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         box.Children.Add(canvas);
-        box.Children.Add(new TextBlock
+        var hintText = new TextBlock
         {
             Text = hint,
             FontSize = Services.Typo.CardMeta,
             Margin = new Thickness(2, 4, 0, 0),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)FindResource("TextTertiary")
-        });
+            TextWrapping = TextWrapping.Wrap
+        };
+        hintText.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
+        box.Children.Add(hintText);
         _ = changed;
         return box;
     }
@@ -950,11 +956,11 @@ public partial class MainWindow
             Step = p.Step,
             Default = p.Default,
             LogScale = p.LogScale,
-            Label = p.Label,
+            Label = Services.Lang.T(p.Label),
             Text = FmtValue(current, p),
             Value = Math.Clamp(current, p.Min, p.Max),
             Margin = new Thickness(0, 0, 6, 6),
-            ToolTip = p.Tooltip,
+            ToolTip = string.IsNullOrEmpty(p.Tooltip) ? null : Services.Lang.T(p.Tooltip),
             // 音高块开了「整半音」时，旋钮只能走整数（拖动中途就吸附）
             IntegerOnly = p.Key == "semitones" && fx is LegacyEffects.PitchEffect pe && pe.IntOnly
         };
@@ -977,6 +983,15 @@ public partial class MainWindow
     }
     private Border TinyButton(string text, string tip, MouseButtonEventHandler onClick)
     {
+        var bt = new TextBlock
+        {
+            Text = text,
+            FontSize = Services.Typo.CardMeta,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        bt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+
         var b = new Border
         {
             Height = 18,
@@ -984,20 +999,13 @@ public partial class MainWindow
             Padding = new Thickness(5, 0, 5, 0),
             Margin = new Thickness(3, 0, 0, 0),
             CornerRadius = new CornerRadius(6),
-            Background = (Brush)FindResource("SearchBg"),
-            BorderBrush = (Brush)FindResource("PanelBorder"),
             BorderThickness = new Thickness(1),
             Cursor = Cursors.Hand,
             ToolTip = tip,
-            Child = new TextBlock
-            {
-                Text = text,
-                FontSize = Services.Typo.CardMeta,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Brush)FindResource("TextSecondary")
-            }
+            Child = bt
         };
+        b.SetResourceReference(Border.BackgroundProperty, "SearchBg");
+        b.SetResourceReference(Border.BorderBrushProperty, "PanelBorder");
 
         b.MouseLeftButtonDown += (s, e) => { e.Handled = true; onClick(s, e); };
         return b;
@@ -1015,9 +1023,9 @@ public partial class MainWindow
             Text = p.Label,
             FontSize = Services.Typo.CardMeta,
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)FindResource("TextSecondary"),
             ToolTip = p.Tooltip
         };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
         row.Children.Add(label);
 
         var value = fx.Save().P.TryGetValue(p.Key, out var raw) ? p.Parse(raw) : p.Default;
@@ -1026,23 +1034,25 @@ public partial class MainWindow
         {
             case ParamKind.Bool:
             {
+                var btxt = new TextBlock
+                {
+                    Text = value > 0.5 ? "开" : "关", FontSize = Services.Typo.CardMeta,
+                    HorizontalAlignment = HorizontalAlignment.Center,   // owner：字要居中
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                btxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+
                 var b = new Border
                 {
                     Height = 18, MinWidth = 40, Padding = new Thickness(6, 0, 6, 0),
                     HorizontalAlignment = HorizontalAlignment.Left,
                     CornerRadius = new CornerRadius(6),
-                    Background = (Brush)FindResource(value > 0.5 ? "AccentSoft" : "SearchBg"),
-                    BorderBrush = (Brush)FindResource(value > 0.5 ? "Accent" : "PanelBorder"),
                     BorderThickness = new Thickness(1),
                     Cursor = Cursors.Hand,
-                    Child = new TextBlock
-                    {
-                        Text = value > 0.5 ? "开" : "关", FontSize = Services.Typo.CardMeta,
-                        HorizontalAlignment = HorizontalAlignment.Center,   // owner：字要居中
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Foreground = (Brush)FindResource("TextSecondary")
-                    }
+                    Child = btxt
                 };
+                b.SetResourceReference(Border.BackgroundProperty, value > 0.5 ? "AccentSoft" : "SearchBg");
+                b.SetResourceReference(Border.BorderBrushProperty, value > 0.5 ? "Accent" : "PanelBorder");
 
                 b.MouseLeftButtonDown += (_, e) =>
                 {
@@ -1083,9 +1093,9 @@ public partial class MainWindow
                     FontSize = Services.Typo.CardMeta,
                     MinWidth = 48,
                     Margin = new Thickness(6, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = (Brush)FindResource("TextTertiary")
+                    VerticalAlignment = VerticalAlignment.Center
                 };
+                txt.SetResourceReference(TextBlock.ForegroundProperty, "TextTertiary");
 
                 bool sliderDirty = false;
                 slider.ValueChanged += (_, e) =>
@@ -1213,13 +1223,13 @@ public partial class MainWindow
     {
         if (FxABText is null) return;
 
-        string a = _fxA?.Describe() ?? "空";
-        string b = _fxB?.Describe() ?? "空";
-        FxABText.Text = (_fxShowingB ? "B" : "A") + " 对比";
-        FxABText.ToolTip = "A：" + a + "\nB：" + b + "\n（右键可以清除 A / B）";
+        string a = _fxA?.Describe() is { Length: > 0 } da ? Services.Lang.T(da) : Services.Lang.T("空");
+        string b = _fxB?.Describe() is { Length: > 0 } db ? Services.Lang.T(db) : Services.Lang.T("空");
+        FxABText.Text = (_fxShowingB ? "B" : "A") + " " + Services.Lang.T("对比");
+        FxABText.ToolTip = "A：" + a + "\nB：" + b + "\n" + Services.Lang.T("（右键可以清除 A / B）");
 
-        if (FxStoreAText is not null) FxStoreAText.Text = _fxA is null ? "存为 A" : "A ✓";
-        if (FxStoreBText is not null) FxStoreBText.Text = _fxB is null ? "存为 B" : "B ✓";
+        if (FxStoreAText is not null) FxStoreAText.Text = _fxA is null ? Services.Lang.T("存为 A") : "A ✓";
+        if (FxStoreBText is not null) FxStoreBText.Text = _fxB is null ? Services.Lang.T("存为 B") : "B ✓";
     }
 
     // ── 试听 / 导出 ────────────────────────────────────────
@@ -1339,9 +1349,12 @@ public partial class MainWindow
         return s.Length > 120 ? s[..120] : s;
     }
 
-    private void FxStatus(string text)
+    private void FxStatus(string text, bool isError = false)
     {
-        if (FxStatusText is not null) FxStatusText.Text = text;
+        if (FxStatusText is null) return;
+        bool err = isError || text.Contains("失败") || text.Contains("失敗") || text.Contains("不在了") || text.Contains("不存在");
+        FxStatusText.Text = Services.Lang.T(text);
+        FxStatusText.SetResourceReference(TextBlock.ForegroundProperty, err ? "Danger" : "TextTertiary");
     }
 
     // ── 每文件链的持久化（store.json 里的字典）────────────────

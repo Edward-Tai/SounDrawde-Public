@@ -41,9 +41,9 @@ public partial class MainWindow
     private void PickCollectionUcsFilter(Collection col)
     {
         var dlg = new Dialogs.UcsPickDialog { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        dlg.TitleText.Text = "只看 UCS 分类";
-        dlg.BodyText.Text = "只选一级 = 看这一级下所有二级；再选二级 = 只看那一个";
-        dlg.OkText.Text = "只看这个";
+        dlg.TitleText.Text = Lang.T("只看 UCS 分类");
+        dlg.BodyText.Text = Lang.T("只选一级 = 看这一级下所有二级；再选二级 = 只看那一个");
+        dlg.OkText.Text = Lang.T("只看这个");
 
         // 注意：UcsPickDialog 关窗时只设 Ok，不设 DialogResult（ShowDialog 会返回 null），
         // 所以这里必须看 dlg.Ok，否则点了「只看这个」等于什么都没发生
@@ -87,10 +87,16 @@ public partial class MainWindow
         var kept = FilterByCollectionUcs(_all);
         _view.ResetWith(kept);
 
-        ContentStat.Text = $"{kept.Count} 个音效 · 只看 UCS {_collectionUcsFilter}（右键群组可清除）";
+        ContentStat.Text = $"{kept.Count} {Lang.T("个音效")} · {Lang.T("只看 UCS")} {_collectionUcsFilter}{Lang.T("（右键类别可清除）")}";
 
         if (kept.Count == 0)
             ShowEmptyView("这个分类下没有音效",
-                $"群组里没有认出「{_collectionUcsFilter}」的素材。右键群组 →「清除 UCS 过滤」就能看全部。", "\uE721");
+                $"类别里没有认出「{_collectionUcsFilter}」的素材。右键类别 →「清除 UCS 过滤」就能看全部。", "\uE721",
+                "清除 UCS 过滤", () =>
+                {
+                    _collectionUcsFilter = "";
+                    InvalidateViewSig();
+                    if (_currentCollection is not null) LoadCollectionView(_currentCollection, _collectionDir);
+                });
     }
 }

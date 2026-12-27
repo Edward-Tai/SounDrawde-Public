@@ -47,13 +47,13 @@ public partial class MainWindow
         if (_aiTextMode)
         {
             AiModePill.Style = (Style)FindResource("ClickPillOn");
-            AiModeText.Foreground = (System.Windows.Media.Brush)FindResource("Accent");
+            AiModeText.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
             Lang.SetText(SearchHint, "AI 白话搜音：直接输入描述按回车（例：重金属铁门关闭）…");
         }
         else
         {
             AiModePill.Style = (Style)FindResource("ClickPill");
-            AiModeText.Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary");
+            AiModeText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             Lang.SetText(SearchHint, "搜索音效、标签、拼音首字母…（~按意思找）");
         }
     }
@@ -162,7 +162,7 @@ public partial class MainWindow
                 openInNewTab: false);
             if (ContentStat is not null) ContentStat.ToolTip = stat;
             if (recordNav) RecordAiTextNav(payload);
-            _keyZone = KeyZone.Content;
+            SetKeyZone(KeyZone.Content);
             FocusKeyboard(true);
             return;
         }
@@ -245,7 +245,7 @@ public partial class MainWindow
         CaptureActiveTab();
         SaveTabs();
         if (recordNav) RecordAiTextNav(payload);
-        _keyZone = KeyZone.Content;
+        SetKeyZone(KeyZone.Content);
         FocusKeyboard(true);
     }
 

@@ -8,8 +8,6 @@ namespace SoundVault.App.Services;
 /// <summary>全部可自訂快捷鍵的動作 ID 常數。</summary>
 public static class ShortcutActionId
 {
-    public const string GlobalQuickWindow = "__global__";
-
     // 導覽與視窗（前 6 項為雙槽位：主鍵 + 副鍵）
     public const string NavUp = "nav.up";
     public const string NavDown = "nav.down";
@@ -65,8 +63,7 @@ public sealed record ShortcutConflict(
     string ActionLabel,
     int SlotIndex,
     int TotalSlots,
-    string DisplayKey,
-    bool IsGlobalHotKey = false);
+    string DisplayKey);
 
 /// <summary>
 /// 快捷鍵註冊表、序列化、衝突偵測與 O(1) 反查快取（純邏輯，可納入單元測試）。
@@ -407,8 +404,7 @@ public static class ShortcutRegistry
         IReadOnlyDictionary<string, string[]> effectiveMap,
         string targetActionId,
         int targetSlotIndex,
-        ShortcutStroke candidate,
-        string? globalHotKeyName = null)
+        ShortcutStroke candidate)
     {
         var conflicts = new List<ShortcutConflict>();
 
@@ -427,24 +423,9 @@ public static class ShortcutRegistry
                         def.Label,
                         i,
                         slots.Length,
-                        FormatStrokeDisplay(existing),
-                        IsGlobalHotKey: false));
+                        FormatStrokeDisplay(existing)));
                 }
             }
-        }
-
-        if (!string.Equals(targetActionId, ShortcutActionId.GlobalQuickWindow, StringComparison.OrdinalIgnoreCase) &&
-            !string.IsNullOrWhiteSpace(globalHotKeyName) &&
-            TryParseStroke(globalHotKeyName, out var gStroke) &&
-            gStroke == candidate)
-        {
-            conflicts.Add(new ShortcutConflict(
-                ShortcutActionId.GlobalQuickWindow,
-                "快速唤出搜索浮窗（全局）",
-                0,
-                1,
-                FormatStrokeDisplay(gStroke),
-                IsGlobalHotKey: true));
         }
 
         return conflicts;
@@ -472,9 +453,6 @@ public static class ShortcutRegistry
                 }
             }
         }
-
-        if (string.Equals(targetActionId, ShortcutActionId.GlobalQuickWindow, StringComparison.OrdinalIgnoreCase))
-            return;
 
         if (effectiveMap.TryGetValue(targetActionId, out var slots) &&
             targetSlotIndex >= 0 && targetSlotIndex < slots.Length)

@@ -123,9 +123,9 @@ public partial class SettingsDialog
                 return;
             }
 
-            string models = st.Models.Count > 0 ? string.Join(" + ", st.Models) : "无";
+            string models = st.Models.Count > 0 ? string.Join(" + ", st.Models) : Lang.T("无");
             string vram = st.VramMb.HasValue ? $" · VRAM {st.VramMb} MB" : "";
-            AiEngineStatusText.Text = $"{st.Message} · {models}{vram}\n索引：{st.IndexDir}{OfflineNote(st)}";
+            AiEngineStatusText.Text = $"{Lang.T(st.Message)} · {models}{vram}\n{Lang.T("索引：")}{st.IndexDir}{OfflineNote(st)}";
             AiUpdateIndexBtn.IsEnabled = st.State == "ready";
         }
         finally

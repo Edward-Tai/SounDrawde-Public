@@ -91,6 +91,12 @@ public sealed class Store
     /// <summary>左栏停在哪一页：nav = 目录，groups = 群组（v1.0.4）。</summary>
     public string SidePane { get; set; } = "nav";
 
+    /// <summary>左側欄頂部頁籤自訂順序（鍵：nav / groups / ucs / fav；跨機同步）。</summary>
+    public List<string> SideTabOrder { get; set; } = new();
+
+    /// <summary>右下角播放列膠囊自訂順序（鍵：spot / trim / similar / ai / device，不含最右「側欄」；跨機同步）。</summary>
+    public List<string> PlayerPillOrder { get; set; } = new();
+
     /// <summary>文件夹（目录页里的子文件夹）各自的标记色，键=完整路径，值=#RRGGBB（v1.0.4.2）。</summary>
     public Dictionary<string, string> FolderColors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -144,6 +150,8 @@ public sealed class Store
     public string ExportTemplate { get; set; } = "{n:00}_{name}";
     /// <summary>圆角倍率（1 = 设计原值，0 = 直角）。</summary>
     public double Radius { get; set; } = 1.0;
+    /// <summary>膠囊立體樣式：flat / bevel / keycap / glass / tactile / metal（預設 bevel；跨機同步）。</summary>
+    public string PillStyle { get; set; } = SurfaceTheme.DefaultPillStyle;
     /// <summary>Windows 11 云母（Mica）底板；系统不支持会自动退回。</summary>
     public bool Mica { get; set; }
 
@@ -183,12 +191,6 @@ public sealed class Store
 
     /// <summary>界面语言：auto / zh-Hans / zh-Hant / en。</summary>
     public string LangCode { get; set; } = "zh-Hant";
-
-    /// <summary>自定义全局热键（0/0 = 用默认组合；HotKeyDisabled = 已手动停用/清除）。</summary>
-    public uint HotKeyMods { get; set; }
-    public uint HotKeyVk { get; set; }
-    public string HotKeyName { get; set; } = "";
-    public bool HotKeyDisabled { get; set; }
 
     /// <summary>列表视图里名称列的宽度（可拖动）。</summary>
     public double NameColWidth { get; set; } = 220;

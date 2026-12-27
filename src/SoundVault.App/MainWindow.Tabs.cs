@@ -127,7 +127,7 @@ public partial class MainWindow
         ApplyContentLayout(showFolders: false, showAssets: false);
         ShowEmptyView(
             "目前无选取任何库",
-            "点选左侧目录、收藏、群组或 UCS 中的任意项目，即可开启新分页浏览。",
+            "点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。",
             "\uE8B7");
         Dispatcher.BeginInvoke(new Action(UpdateContentTabLine), DispatcherPriority.Loaded);
     }
@@ -328,7 +328,7 @@ public partial class MainWindow
         SaveTabs();
     }
 
-    private void TabNew_Click(object sender, MouseButtonEventArgs e)
+    private void TabNew_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         OpenViewInNewTab(new ViewTab { Title = Lang.T("全部音档"), Kind = "all" });

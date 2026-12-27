@@ -55,10 +55,6 @@ public sealed class SyncTagsPayload
 public sealed class SyncPrefsPayload
 {
     public SortedDictionary<string, string[]> CustomShortcuts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public uint HotKeyMods { get; set; }
-    public uint HotKeyVk { get; set; }
-    public string HotKeyName { get; set; } = "";
-    public bool HotKeyDisabled { get; set; }
     public SortedDictionary<string, string> FxPresets { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> CleanupRules { get; set; } = new();
     public List<string> QuickTerms { get; set; } = new();
@@ -69,6 +65,7 @@ public sealed class SyncPrefsPayload
     public List<string> AccentFavorites { get; set; } = new();
     public double Glass { get; set; } = 0.5;
     public double Radius { get; set; } = 1.0;
+    public string PillStyle { get; set; } = SurfaceTheme.DefaultPillStyle;
     public bool Mica { get; set; }
     public string LangCode { get; set; } = "zh-Hant";
     public bool HoverPreview { get; set; } = true;
@@ -93,6 +90,8 @@ public sealed class SyncPrefsPayload
     public string AiSimilarMode { get; set; } = "balanced";
     public bool AiExcludeVo { get; set; } = true;
     public bool ProcPitchInteger { get; set; }
+    public List<string> SideTabOrder { get; set; } = new();
+    public List<string> PlayerPillOrder { get; set; } = new();
 }
 
 public sealed class SyncResult
@@ -572,10 +571,6 @@ public static class SyncService
         return new SyncPrefsPayload
         {
             CustomShortcuts = ToSortedDict(store.CustomShortcuts),
-            HotKeyMods = store.HotKeyMods,
-            HotKeyVk = store.HotKeyVk,
-            HotKeyName = store.HotKeyName ?? "",
-            HotKeyDisabled = store.HotKeyDisabled,
             FxPresets = ToSortedDict(store.FxPresets),
             CleanupRules = new List<string>(store.CleanupRules ?? new()),
             QuickTerms = new List<string>(store.QuickTerms ?? new()),
@@ -586,6 +581,7 @@ public static class SyncService
             AccentFavorites = new List<string>(store.AccentFavorites ?? new()),
             Glass = store.Glass,
             Radius = store.Radius,
+            PillStyle = SurfaceTheme.NormalizePillStyle(store.PillStyle),
             Mica = store.Mica,
             LangCode = store.LangCode ?? "zh-Hant",
             HoverPreview = store.HoverPreview,
@@ -609,17 +605,15 @@ public static class SyncService
             AiTextViewMode = store.AiTextViewMode ?? "dual",
             AiSimilarMode = store.AiSimilarMode ?? "balanced",
             AiExcludeVo = store.AiExcludeVo,
-            ProcPitchInteger = store.ProcPitchInteger
+            ProcPitchInteger = store.ProcPitchInteger,
+            SideTabOrder = StripOrder.Normalize(store.SideTabOrder, StripOrder.DefaultSideTabs),
+            PlayerPillOrder = StripOrder.Normalize(store.PlayerPillOrder, StripOrder.DefaultPlayerPills)
         };
     }
 
     private static void ApplyPrefsPayload(Store store, SyncPrefsPayload data)
     {
         store.CustomShortcuts = new Dictionary<string, string[]>(data.CustomShortcuts ?? new(), StringComparer.OrdinalIgnoreCase);
-        store.HotKeyMods = data.HotKeyMods;
-        store.HotKeyVk = data.HotKeyVk;
-        store.HotKeyName = data.HotKeyName ?? "";
-        store.HotKeyDisabled = data.HotKeyDisabled;
         store.FxPresets = new Dictionary<string, string>(data.FxPresets ?? new(), StringComparer.OrdinalIgnoreCase);
         store.CleanupRules = new List<string>(data.CleanupRules ?? new());
         store.QuickTerms = new List<string>(data.QuickTerms ?? new());
@@ -630,6 +624,7 @@ public static class SyncService
         store.AccentFavorites = new List<string>(data.AccentFavorites ?? new());
         store.Glass = data.Glass;
         store.Radius = data.Radius;
+        store.PillStyle = SurfaceTheme.NormalizePillStyle(data.PillStyle);
         store.Mica = data.Mica;
         store.LangCode = string.IsNullOrWhiteSpace(data.LangCode) ? "zh-Hant" : data.LangCode;
         store.HoverPreview = data.HoverPreview;
@@ -654,6 +649,8 @@ public static class SyncService
         store.AiSimilarMode = string.IsNullOrWhiteSpace(data.AiSimilarMode) ? "balanced" : data.AiSimilarMode;
         store.AiExcludeVo = data.AiExcludeVo;
         store.ProcPitchInteger = data.ProcPitchInteger;
+        store.SideTabOrder = StripOrder.Normalize(data.SideTabOrder, StripOrder.DefaultSideTabs);
+        store.PlayerPillOrder = StripOrder.Normalize(data.PlayerPillOrder, StripOrder.DefaultPlayerPills);
     }
 
     private static SortedDictionary<string, TValue> ToSortedDict<TValue>(Dictionary<string, TValue>? src)

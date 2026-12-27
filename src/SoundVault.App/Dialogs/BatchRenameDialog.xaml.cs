@@ -32,7 +32,7 @@ public partial class BatchRenameDialog : Window
         _libName = libName;
         _template = template;
 
-        TitleText.Text = $"批量重命名 {items.Count} 个文件";
+        TitleText.Text = Lang.T($"批量重命名 {items.Count} 个文件");
         TemplateBox.Text = template;
 
         TemplateBox.TextChanged += (_, _) => Rebuild();

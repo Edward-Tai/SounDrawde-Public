@@ -142,13 +142,13 @@ public partial class DuplicateDialog : Window
         _db = db;
         _store = store;
         _scopeDir = string.IsNullOrWhiteSpace(scopeDir) ? null : scopeDir;
-        _scopeLabel = string.IsNullOrWhiteSpace(scopeLabel) ? "全部音效库" : scopeLabel;
+        _scopeLabel = string.IsNullOrWhiteSpace(scopeLabel) ? Lang.T("全部音效库") : scopeLabel;
         _ensureAi = ensureAi;
         _onPlay = onPlay;
         _onStop = onStop;
         _onPathsRemoved = onPathsRemoved;
 
-        TitleText.Text = $"重复音档排查 · {_scopeLabel}";
+        TitleText.Text = $"{Lang.T("重复音档排查")} · {_scopeLabel}";
         GroupList.ItemsSource = _groups;
         CrossLibBox.Visibility = _scopeDir is null ? Visibility.Collapsed : Visibility.Visible;
         UpdateModeUi();

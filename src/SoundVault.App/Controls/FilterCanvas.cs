@@ -13,6 +13,16 @@ namespace SoundVault.App.Controls;
 /// </summary>
 public sealed class FilterCanvas : FrameworkElement
 {
+    private static readonly Typeface UiFace = new("Segoe UI");
+    private static readonly DashStyle Dash33 = CreateFrozenDash(3, 3);
+
+    private static DashStyle CreateFrozenDash(double a, double b)
+    {
+        var d = new DashStyle(new double[] { a, b }, 0);
+        d.Freeze();
+        return d;
+    }
+
     private LegacyEffects.FilterEffect? _fx;
     private int _rate = 48000;
     private int _drag = -1;      // 0 = 高通，1 = 低通
@@ -83,7 +93,8 @@ public sealed class FilterCanvas : FrameworkElement
         dc.DrawRoundedRectangle(bg, null, new Rect(0, 0, w, h), 8, 8);
         GraphBrush.DrawGrid(dc, w, h, grid, 4, 4);
 
-        var zeroPen = new Pen(faint, 0.8) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
+        var zeroPen = new Pen(faint, 0.8) { DashStyle = Dash33 };
+        zeroPen.Freeze();
         double y0 = DbToY(0, h);
         dc.DrawLine(zeroPen, new Point(0, y0), new Point(w, y0));
 
@@ -102,22 +113,27 @@ public sealed class FilterCanvas : FrameworkElement
             }
         }
         geo.Freeze();
-        dc.DrawGeometry(null, new Pen(accent, 1.6), geo);
+        var curvePen = new Pen(accent, 1.6);
+        curvePen.Freeze();
+        dc.DrawGeometry(null, curvePen, geo);
+
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         // 两条竖线：高通 / 低通
-        DrawCutoff(dc, _fx.HighPassHz, true, w, h, accent, faint);
-        DrawCutoff(dc, _fx.LowPassHz, false, w, h, accent, faint);
+        DrawCutoff(dc, _fx.HighPassHz, true, w, h, accent, faint, dpi);
+        DrawCutoff(dc, _fx.LowPassHz, false, w, h, accent, faint, dpi);
     }
 
-    private void DrawCutoff(DrawingContext dc, double hz, bool highPass, double w, double h, Brush accent, Brush faint)
+    private void DrawCutoff(DrawingContext dc, double hz, bool highPass, double w, double h, Brush accent, Brush faint, double dpi)
     {
         bool on = hz > 0;
         double x = HzToX(on ? hz : (highPass ? 80 : 8000), w);
 
         var pen = new Pen(on ? accent : faint, on ? 1.3 : 0.9)
         {
-            DashStyle = on ? DashStyles.Solid : new DashStyle(new double[] { 3, 3 }, 0)
+            DashStyle = on ? DashStyles.Solid : Dash33
         };
+        pen.Freeze();
 
         dc.DrawLine(pen, new Point(x, 0), new Point(x, h));
 
@@ -134,9 +150,9 @@ public sealed class FilterCanvas : FrameworkElement
         tri.Freeze();
         dc.DrawGeometry(accent, null, tri);
 
-        var label = highPass ? (on ? $"HP {hz:0} Hz" : "HP 关") : (on ? $"LP {hz:0} Hz" : "LP 关");
+        var label = highPass ? (on ? $"HP {hz:0} Hz" : Services.Lang.T("HP 关")) : (on ? $"LP {hz:0} Hz" : Services.Lang.T("LP 关"));
         var ft = new FormattedText(label, System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 8.5, faint, 1.0);
+            FlowDirection.LeftToRight, UiFace, 8.5, faint, dpi);
 
         double tx = highPass ? Math.Min(x + 7, w - ft.Width - 2) : Math.Max(x - ft.Width - 7, 2);
         dc.DrawText(ft, new Point(tx, highPass ? 14 : h - 24));
@@ -170,6 +186,14 @@ public sealed class FilterCanvas : FrameworkElement
             ReleaseMouseCapture();
             Changed?.Invoke();
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_drag < 0) return;
+        _drag = -1;
+        Changed?.Invoke();
     }
 
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)

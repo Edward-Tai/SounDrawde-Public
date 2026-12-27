@@ -63,7 +63,7 @@ public partial class TranslateDialog : Window
             _rows.Add(new Row
             {
                 Source = it.DisplayName,
-                Result = t.Result.Length == 0 ? "（一个词都没认出）" : t.Result,
+                Result = t.Result.Length == 0 ? Lang.T("（一个词都没认出）") : t.Result,
                 Ok = t.Matched > 0,
                 Item = it
             });
@@ -72,8 +72,8 @@ public partial class TranslateDialog : Window
         Preview.ItemsSource = _rows;
 
         int ok = _rows.Count(r => r.Ok);
-        SummaryText.Text = $"共 {_rows.Count} 条：{ok} 条能翻，{_rows.Count - ok} 条词表里没有可对的词（会保持原样）";
-        HintText.Text = $"默认用离线词表（{MetaTranslate.DictSize} 条常见音效词，不上传任何内容）；配好上面的引擎后可改用模型翻译——那时只发送名称/描述文本。";
+        SummaryText.Text = Lang.T($"共 {_rows.Count} 条：{ok} 条能翻，{_rows.Count - ok} 条词表里没有可对的词（会保持原样）");
+        HintText.Text = Lang.T($"默认用离线词表（{MetaTranslate.DictSize} 条常见音效词，不上传任何内容）；配好上面的引擎后可改用模型翻译——那时只发送名称/描述文本。");
 
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
     }

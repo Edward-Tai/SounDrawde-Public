@@ -2132,7 +2132,7 @@ Console.WriteLine("Batch5_Shortcuts");
         {
             if (ShortcutRegistry.TryParseStroke(def.DefaultKeys[i], out var st))
             {
-                var c = ShortcutRegistry.FindConflicts(defaults, def.Id, i, st, "Ctrl+Alt+S");
+                var c = ShortcutRegistry.FindConflicts(defaults, def.Id, i, st);
                 defaultConflicts += c.Count;
             }
         }
@@ -2182,13 +2182,10 @@ Console.WriteLine("Batch5_Shortcuts");
     Eq("FormatSerializedDisplay OemOpenBrackets → [", "[", ShortcutRegistry.FormatSerializedDisplay("OemOpenBrackets"));
     Eq("FormatSerializedDisplay Ctrl+Shift+C", "Ctrl+Shift+C", ShortcutRegistry.FormatSerializedDisplay("Ctrl+Shift+C"));
 
-    // 衝突偵測：副鍵 W 與全域熱鍵 Ctrl+Alt+S，但不把自身同槽位視為衝突
+    // 衝突偵測：副鍵 W，但不把自身同槽位視為衝突
     Check("FindConflicts 偵測到雙鍵位副鍵 W",
         ShortcutRegistry.TryParseStroke("W", out var stW) &&
         ShortcutRegistry.FindConflicts(defaults, ShortcutActionId.SpotToDaw, 0, stW).Any(c => c.ActionId == ShortcutActionId.NavUp && c.SlotIndex == 1));
-    Check("FindConflicts 偵測到全域熱鍵 Ctrl+Alt+S",
-        ShortcutRegistry.TryParseStroke("Ctrl+Alt+S", out var stG) &&
-        ShortcutRegistry.FindConflicts(defaults, ShortcutActionId.SpotToDaw, 0, stG, "Ctrl+Alt+S").Any(c => c.IsGlobalHotKey));
     Eq("FindConflicts 不把自身同槽位視為衝突", 0,
         ShortcutRegistry.FindConflicts(defaults, ShortcutActionId.NavUp, 1, stW).Count);
 
@@ -3397,6 +3394,267 @@ Console.WriteLine("Log 卡住監控");
         Check("搬移：舊資料夾只有日誌時不搬", DataLocation.Migrate(g, out _) == DataLocation.Outcome.None && DataLocation.Resolve(g) == Cur(g));
     }
     finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true); }
+}
+
+Console.WriteLine("Lang.ApplyTo 動態數值不覆寫");
+{
+    Check("NeedsTranslation：85% 不翻譯", !Lang.NeedsTranslation("85%"));
+    Check("NeedsTranslation：圖示字元不翻譯", !Lang.NeedsTranslation("\uE767"));
+    Check("NeedsTranslation：時間格式不翻譯", !Lang.NeedsTranslation("00:00.00 / 00:00.00"));
+    Check("NeedsTranslation：空字串不翻譯", !Lang.NeedsTranslation(""));
+    Check("NeedsTranslation：中文需翻譯", Lang.NeedsTranslation("当前试听音量"));
+
+    Exception? staErr = null;
+    string volTextAfter = "", volTipAfter = "", expectedVolTip = "";
+    string iconAfter = "", iconTipAfter = "", expectedIconTip = "";
+    string zhHant1 = "", zhEn = "", zhHant2 = "";
+    var t = new Thread(() =>
+    {
+        var prevLang = Lang.Current;
+        try
+        {
+            Lang.Set(Lang.Hant);
+            expectedVolTip = Lang.T("当前试听音量");
+            expectedIconTip = Lang.T("静音 / 恢复音量");
+
+            var vol = new System.Windows.Controls.TextBlock { Text = "85%", ToolTip = "当前试听音量" };
+            var icon = new System.Windows.Controls.TextBlock { Text = "\uE767", ToolTip = "静音 / 恢复音量" };
+            var lbl = new System.Windows.Controls.TextBlock { Text = "设置" };
+
+            // 模擬 Window Class Handler Loaded 先於 OnLoaded 執行
+            Lang.ApplyTo(vol);
+            Lang.ApplyTo(icon);
+            Lang.ApplyTo(lbl);
+
+            // 模擬 OnLoaded -> UpdateVolumeUi() 依 Store.Volume 更新為實際音量與靜音狀態
+            vol.Text = "18%";
+            icon.Text = "\uE74F";
+
+            // 模擬 ApplyShellSettings() / ApplicationIdle 補套語言與後續切換語言
+            Lang.ApplyTo(vol);
+            Lang.ApplyTo(icon);
+            Lang.Set(Lang.En);
+            Lang.ApplyTo(vol);
+            Lang.ApplyTo(icon);
+            Lang.ApplyTo(lbl);
+            zhEn = lbl.Text;
+
+            Lang.Set(Lang.Hant);
+            Lang.ApplyTo(vol);
+            Lang.ApplyTo(icon);
+            Lang.ApplyTo(lbl);
+
+            volTextAfter = vol.Text;
+            volTipAfter = vol.ToolTip as string ?? "";
+            iconAfter = icon.Text;
+            iconTipAfter = icon.ToolTip as string ?? "";
+            zhHant1 = Lang.T("设置");
+            zhHant2 = lbl.Text;
+        }
+        catch (Exception ex) { staErr = ex; }
+        finally { Lang.Set(prevLang); }
+    });
+    t.SetApartmentState(ApartmentState.STA);
+    t.Start();
+    t.Join();
+
+    Check("STA 測試無例外", staErr is null);
+    Eq("音量文字維持實際值 18% 不被覆寫回 85%", "18%", volTextAfter);
+    Eq("音量 ToolTip 仍正確翻譯為繁中", expectedVolTip, volTipAfter);
+    Eq("靜音圖示維持 \\uE74F 不被覆寫回 \\uE767", "\uE74F", iconAfter);
+    Eq("靜音 ToolTip 仍正確翻譯為繁中", expectedIconTip, iconTipAfter);
+    Eq("中文標籤切英文正常", "Settings", zhEn);
+    Eq("中文標籤切回繁中正常", zhHant1, zhHant2);
+}
+
+Console.WriteLine("StripOrder 與跨機同步");
+{
+    var dTabs = StripOrder.DefaultSideTabs;
+    var dPills = StripOrder.DefaultPlayerPills;
+
+    Check("Normalize 空清單回傳預設頁籤順序",
+        StripOrder.SequenceEquals(StripOrder.Normalize(null, dTabs), dTabs));
+    Check("Normalize 去除重複與未知鍵、大小寫正規化並補齊缺項",
+        StripOrder.SequenceEquals(
+            StripOrder.Normalize(new[] { "FAV", "bad", "fav", "UCS" }, dTabs),
+            new[] { "fav", "ucs", "nav", "groups" }));
+
+    Check("Move 頁籤往後移（insertAfter=true）",
+        StripOrder.SequenceEquals(
+            StripOrder.Move(dTabs, dTabs, "nav", "ucs", insertAfter: true),
+            new[] { "groups", "ucs", "nav", "fav" }));
+    Check("Move 頁籤往前移（insertAfter=false）",
+        StripOrder.SequenceEquals(
+            StripOrder.Move(dTabs, dTabs, "fav", "groups", insertAfter: false),
+            new[] { "nav", "fav", "groups", "ucs" }));
+    Check("Move 移到自身順序不變",
+        StripOrder.SequenceEquals(
+            StripOrder.Move(dTabs, dTabs, "ucs", "ucs", insertAfter: true),
+            dTabs));
+    Check("Move 膠囊拖曳時保留隱藏項 ai 的相對位置",
+        StripOrder.SequenceEquals(
+            StripOrder.Move(dPills, dPills, "device", "trim", insertAfter: false),
+            new[] { "spot", "device", "trim", "similar", "ai" }));
+
+    string tmp = Path.Combine(Path.GetTempPath(), "sv-strip-sync-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+    try
+    {
+        var pc1 = new Store
+        {
+            SyncDir = tmp,
+            SyncPrefs = true,
+            SideTabOrder = new List<string> { "fav", "nav", "ucs", "groups" },
+            PlayerPillOrder = new List<string> { "device", "spot", "ai", "trim", "similar" }
+        };
+        var push1 = SyncService.Push(pc1, null, SyncScope.Prefs, force: true, onlyIfChanged: false, saveStore: false);
+        Check("StripOrder 推送 prefs.json 成功", push1.PushedPrefs);
+
+        var pc2 = new Store { SyncDir = tmp, SyncPrefs = true };
+        var pull2 = SyncService.Pull(pc2, null, SyncScope.Prefs, force: true, saveStore: false);
+        Check("StripOrder 拉取 prefs.json 成功", pull2.PulledPrefs);
+        Check("StripOrder 跨機還原 SideTabOrder",
+            StripOrder.SequenceEquals(pc2.SideTabOrder, pc1.SideTabOrder));
+        Check("StripOrder 跨機還原 PlayerPillOrder",
+            StripOrder.SequenceEquals(pc2.PlayerPillOrder, pc1.PlayerPillOrder));
+
+        // 模擬舊版 prefs.json（無 SideTabOrder / PlayerPillOrder 欄位）
+        string prefsPath = Path.Combine(tmp, SyncService.PrefsFile);
+        var jsonNode = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prefsPath))!.AsObject();
+        var dataObj = jsonNode["Data"]!.AsObject();
+        dataObj.Remove("SideTabOrder");
+        dataObj.Remove("PlayerPillOrder");
+        File.WriteAllText(prefsPath, jsonNode.ToJsonString());
+
+        var pc3 = new Store
+        {
+            SyncDir = tmp,
+            SyncPrefs = true,
+            SideTabOrder = new List<string> { "fav", "nav" },
+            PlayerPillOrder = new List<string> { "device" }
+        };
+        var pull3 = SyncService.Pull(pc3, null, SyncScope.Prefs, force: true, saveStore: false);
+        Check("舊版 prefs.json 缺少順序欄位時可正常拉取並回預設",
+            pull3.PulledPrefs
+            && StripOrder.SequenceEquals(pc3.SideTabOrder, dTabs)
+            && StripOrder.SequenceEquals(pc3.PlayerPillOrder, dPills));
+    }
+    finally
+    {
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
+    }
+}
+
+Console.WriteLine("PillStyle 與跨機同步");
+{
+    Eq("NormalizePillStyle null 回 bevel", "bevel", SurfaceTheme.NormalizePillStyle(null));
+    Eq("NormalizePillStyle 空白回 bevel", "bevel", SurfaceTheme.NormalizePillStyle("  "));
+    Eq("NormalizePillStyle 未知回 bevel", "bevel", SurfaceTheme.NormalizePillStyle("neon"));
+    Eq("NormalizePillStyle 大寫正規化", "keycap", SurfaceTheme.NormalizePillStyle(" KEYCAP "));
+    Eq("DefaultPillStyle 為 bevel", "bevel", SurfaceTheme.DefaultPillStyle);
+
+    var accent = AccentTheme.Presets[2].Color;
+    foreach (var style in SurfaceTheme.PillStyles)
+    {
+        foreach (bool isDark in new[] { true, false })
+        {
+            var set = SurfaceTheme.BuildPillBrushes(style, isDark, 0.5, accent, accent);
+            Check($"PillStyle {style} (dark={isDark}) 筆刷皆凍結",
+                set.Bg.IsFrozen && set.HoverBg.IsFrozen && set.Border.IsFrozen
+                && set.OnBg.IsFrozen && set.OnHoverBg.IsFrozen && set.OnBorder.IsFrozen);
+            if (style == "flat")
+                Check($"PillStyle flat (dark={isDark}) 為 SolidColorBrush", set.Bg is System.Windows.Media.SolidColorBrush);
+            else
+                Check($"PillStyle {style} (dark={isDark}) 為 LinearGradientBrush", set.Bg is System.Windows.Media.LinearGradientBrush);
+            if (style == "keycap")
+                Check($"PillStyle keycap (dark={isDark}) 下緣厚邊為 2", set.BorderThickness.Bottom == 2 && set.OnBorderThickness.Bottom == 2);
+            if (style == "tactile" && isDark && set.OnBg is System.Windows.Media.LinearGradientBrush tog)
+                Check("PillStyle tactile 深色開啟態為內凹（頂暗底亮）", tog.GradientStops[0].Color.R < tog.GradientStops[^1].Color.R || tog.GradientStops[0].Color.G < tog.GradientStops[^1].Color.G);
+        }
+    }
+
+    var prevLang = Lang.Current;
+    try
+    {
+        Lang.Set(Lang.Hant);
+        Eq("Lang 繁中 硬件键帽 → 硬體鍵帽", "硬體鍵帽", Lang.T("硬件键帽"));
+        Lang.Set(Lang.En);
+        Eq("Lang 英文 胶囊样式 → Pill style", "Pill style", Lang.T("胶囊样式"));
+    }
+    finally { Lang.Set(prevLang); }
+
+    string tmp = Path.Combine(Path.GetTempPath(), "sv-pill-sync-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+    try
+    {
+        var pc1 = new Store { SyncDir = tmp, SyncPrefs = true, PillStyle = "keycap" };
+        Check("PillStyle 推送 prefs.json 成功",
+            SyncService.Push(pc1, null, SyncScope.Prefs, force: true, onlyIfChanged: false, saveStore: false).PushedPrefs);
+
+        var pc2 = new Store { SyncDir = tmp, SyncPrefs = true };
+        Check("PillStyle 拉取 prefs.json 成功",
+            SyncService.Pull(pc2, null, SyncScope.Prefs, force: true, saveStore: false).PulledPrefs);
+        Eq("PillStyle 跨機還原為 keycap", "keycap", pc2.PillStyle);
+
+        string prefsPath = Path.Combine(tmp, SyncService.PrefsFile);
+        var jsonNode = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(prefsPath))!.AsObject();
+        jsonNode["Data"]!.AsObject().Remove("PillStyle");
+        File.WriteAllText(prefsPath, jsonNode.ToJsonString());
+
+        var pc3 = new Store { SyncDir = tmp, SyncPrefs = true, PillStyle = "metal" };
+        Check("舊版 prefs.json 缺 PillStyle 時回預設 bevel",
+            SyncService.Pull(pc3, null, SyncScope.Prefs, force: true, saveStore: false).PulledPrefs
+            && pc3.PillStyle == "bevel");
+    }
+    finally
+    {
+        if (Directory.Exists(tmp)) Directory.Delete(tmp, recursive: true);
+    }
+}
+
+Console.WriteLine("類別多語翻譯");
+{
+    var oldLang = Lang.Current;
+    try
+    {
+        Lang.Set("zh-Hant");
+        Eq("Lang 繁中 类别 → 類別", "類別", Lang.T("类别"));
+        Eq("Lang 繁中 新建子类别 → 新增子類別", "新增子類別", Lang.T("新建子类别"));
+        Eq("Lang 繁中 （空）试听时不做额外处理", "（空）試聽時不做額外處理", Lang.T("（空）试听时不做额外处理"));
+        Eq("Lang 繁中 （空）导出时就是原文件", "（空）匯出時就是原檔案", Lang.T("（空）导出时就是原文件"));
+        Eq("Lang 繁中 存为 A → 存為 A", "存為 A", Lang.T("存为 A"));
+        Eq("Lang 繁中 对比 → 對比", "對比", Lang.T("对比"));
+        Eq("Lang 繁中 標籤預設組名", "音樂/環境/擬音/人聲", $"{Lang.T("音乐")}/{Lang.T("环境")}/{Lang.T("拟音")}/{Lang.T("人声")}");
+        Eq("Lang 繁中 UCS 分類名稱", "氣體/警報/封存/電腦/門", $"{Lang.T("气体")}/{Lang.T("警报")}/{Lang.T("归档")}/{Lang.T("电脑")}/{Lang.T("门")}");
+
+        Lang.Set("en");
+        Eq("Lang 英文 类别 → Categories", "Categories", Lang.T("类别"));
+        Eq("Lang 英文 載入提示使用 categories",
+            "You can browse folders, favorites, or categories while this loads.",
+            Lang.T("载入期间可以先浏览左侧目录、收藏或类别。"));
+        Eq("Lang 英文 空分頁提示使用 Categories",
+            "Select any item from Directory, Favorites, Categories, or UCS to open a new tab.",
+            Lang.T("点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。"));
+
+        Console.WriteLine("AccentTheme HSV 轉換");
+        var sky = AccentTheme.Presets[0].Color;
+        var skyHsv = AccentTheme.ToHsv(sky);
+        var skyBack = AccentTheme.FromHsv(skyHsv.H, skyHsv.S, skyHsv.V);
+        Check("ToHsv/FromHsv 天青往返誤差 <= 1",
+            Math.Abs(sky.R - skyBack.R) <= 1 && Math.Abs(sky.G - skyBack.G) <= 1 && Math.Abs(sky.B - skyBack.B) <= 1);
+        var violet = AccentTheme.Presets[1].Color;
+        var vHsv = AccentTheme.ToHsv(violet);
+        var vBack = AccentTheme.FromHsv(vHsv.H, vHsv.S, vHsv.V);
+        Check("ToHsv/FromHsv 紫羅蘭往返誤差 <= 1",
+            Math.Abs(violet.R - vBack.R) <= 1 && Math.Abs(violet.G - vBack.G) <= 1 && Math.Abs(violet.B - vBack.B) <= 1);
+        Eq("FromHsv 純黑邊界", "#000000", AccentTheme.ToHex(AccentTheme.FromHsv(120, 0.8, 0)));
+        Eq("FromHsv 360° 環繞等價", AccentTheme.ToHex(AccentTheme.FromHsv(0, 1, 1)), AccentTheme.ToHex(AccentTheme.FromHsv(360, 1, 1)));
+        Eq("Lang 英文 主题色调色盘", "Accent color picker", Lang.T("主题色调色盘"));
+    }
+    finally
+    {
+        Lang.Set(oldLang);
+    }
 }
 
 Console.WriteLine($"通过 {pass}，失败 {fail}");

@@ -62,7 +62,7 @@ public partial class MainWindow
         var menu = new ContextMenu();
 
         // 群组（#8）：一次把选中的都加进去
-        var addTo = new MenuItem { Header = _selected.Count > 1 ? $"把选中的 {_selected.Count} 个加入群组" : "加入到群组" };
+        var addTo = new MenuItem { Header = _selected.Count > 1 ? $"把选中的 {_selected.Count} 个加入类别" : "加入到类别" };
         foreach (var c in _store.Collections)
         {
             var col = c;
@@ -71,7 +71,7 @@ public partial class MainWindow
             addTo.Items.Add(mi);
         }
         if (addTo.Items.Count > 0) addTo.Items.Add(new Separator());
-        var newCol = new MenuItem { Header = "新建群组…" };
+        var newCol = new MenuItem { Header = "新建类别…" };
         newCol.Click += (_, _) => AddToCollection(null);
         addTo.Items.Add(newCol);
         menu.Items.Add(addTo);
@@ -92,13 +92,13 @@ public partial class MainWindow
                 {
                     var sub = new MenuItem { Header = GroupChainLabel(owner.Col) };
 
-                    var onlyOne = new MenuItem { Header = "从群组中移除" };
+                    var onlyOne = new MenuItem { Header = "从类别中移除" };
                     onlyOne.Click += (_, _) => RemoveOneFromGroup(owner.Col, files);
                     sub.Items.Add(onlyOne);
 
                     if (owner.Folder is not null)
                     {
-                        var withFolder = new MenuItem { Header = "从群组中移除（含整个文件夹）" };
+                        var withFolder = new MenuItem { Header = "从类别中移除（含整个文件夹）" };
                         withFolder.Click += (_, _) => RemoveFromGroups(files, one);
                         sub.Items.Add(withFolder);
                     }
@@ -107,13 +107,13 @@ public partial class MainWindow
                 }
                 else
                 {
-                    var onlyOne = new MenuItem { Header = "从群组中移除" };
+                    var onlyOne = new MenuItem { Header = "从类别中移除" };
                     onlyOne.Click += (_, _) => RemoveOneFromGroup(owner.Col, files);
                     menu.Items.Add(onlyOne);
 
                     if (owner.Folder is not null)
                     {
-                        var withFolder = new MenuItem { Header = "从群组中移除（含整个文件夹）" };
+                        var withFolder = new MenuItem { Header = "从类别中移除（含整个文件夹）" };
                         withFolder.Click += (_, _) => RemoveFromGroups(files, one);
                         menu.Items.Add(withFolder);
                     }

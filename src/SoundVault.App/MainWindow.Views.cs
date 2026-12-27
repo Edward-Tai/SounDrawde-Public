@@ -54,7 +54,6 @@ public partial class MainWindow
                 {
                     Text = "›",
                     Margin = new Thickness(1, 0, 1, 0),
-                    Opacity = 0.55,
                     FontSize = Typo.Card,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -82,6 +81,7 @@ public partial class MainWindow
             if (last || (target is null && act is null))
             {
                 text.Margin = new Thickness(5, 2, 5, 2);
+                text.ToolTip = target?.Path ?? label;
                 CrumbBar.Children.Add(text);
                 continue;
             }
@@ -92,6 +92,7 @@ public partial class MainWindow
                 Child = text,
                 ToolTip = target?.Path ?? label
             };
+            System.Windows.Automation.AutomationProperties.SetName(box, label);
             var nav = target;
             var run = act;
             box.MouseLeftButtonDown += (_, e) =>
@@ -161,7 +162,7 @@ public partial class MainWindow
 
             ApplyContentLayout(showFolders: false, showAssets: true);
             ContentTitle.Text = $"{lib.Name} · {activeQ}";
-            ContentStat.Text = $"在「{lib.Name}」中找到 {_view.Count} 个结果 · “{activeQ}”";
+            ContentStat.Text = $"{Lang.T("在")}「{lib.Name}」{Lang.T("中找到")} {_view.Count} {Lang.T("个结果")} · “{activeQ}”";
             if (_view.Count == 0)
                 ShowScopedSearchEmpty(lib.Name, activeQ);
             else
@@ -198,13 +199,13 @@ public partial class MainWindow
         SetAssets(rootRows);
         ApplyContentLayout(showFolders: children.Count > 0, showAssets: rootRows.Count > 0);
 
-        string scopeSuffix = _deep ? "" : "（根目录）";
+        string scopeSuffix = _deep ? "" : Lang.T("（根目录）");
         ContentTitle.Text = lib.Name;
         ContentStat.Text = children.Count > 0
             ? (rootRows.Count > 0
-                ? $"{children.Count} 个文件夹 · {rootRows.Count} 个音效{scopeSuffix}"
-                : $"{children.Count} 个文件夹 · {lib.TotalFiles} 个音效")
-            : (rootRows.Count > 0 ? $"{rootRows.Count} 个音效{scopeSuffix}" : "0 个音效");
+                ? $"{children.Count} {Lang.T("个文件夹")} · {rootRows.Count} {Lang.T("个音效")}{scopeSuffix}"
+                : $"{children.Count} {Lang.T("个文件夹")} · {lib.TotalFiles} {Lang.T("个音效")}")
+            : (rootRows.Count > 0 ? $"{rootRows.Count} {Lang.T("个音效")}{scopeSuffix}" : $"0 {Lang.T("个音效")}");
 
         if (children.Count == 0 && rootRows.Count == 0) ShowFirstRunEmpty();
         else HideEmptyViews();
@@ -304,7 +305,7 @@ public partial class MainWindow
 
             ApplyContentLayout(showFolders: false, showAssets: true);
             ContentTitle.Text = $"{folder.Name} · {activeQ}";
-            ContentStat.Text = $"在「{folder.Name}」中找到 {_view.Count} 个结果 · “{activeQ}”";
+            ContentStat.Text = $"{Lang.T("在")}「{folder.Name}」{Lang.T("中找到")} {_view.Count} {Lang.T("个结果")} · “{activeQ}”";
             if (_view.Count == 0)
                 ShowScopedSearchEmpty(folder.Name, activeQ);
             else
@@ -354,10 +355,11 @@ public partial class MainWindow
 
         // 文件夹里"既有子文件夹又有音频"时，统计要说清楚是两段
         ContentStat.Text = hasFolders
-            ? (_all.Count > 0 ? $"{folder.Children.Count} 个文件夹 · {_all.Count} 个音效" : $"{folder.Children.Count} 个文件夹")
-            : $"{_all.Count} 个音效";
+            ? (_all.Count > 0 ? $"{folder.Children.Count} {Lang.T("个文件夹")} · {_all.Count} {Lang.T("个音效")}" : $"{folder.Children.Count} {Lang.T("个文件夹")}")
+            : $"{_all.Count} {Lang.T("个音效")}";
         if (!hasFolders && _all.Count == 0)
-            ShowEmptyView("这个文件夹里没有音频", "把工具栏的「深度」打开，可以把子文件夹里的音效也列出来。");
+            ShowEmptyView("这个文件夹里没有音频", "把工具栏的「深度」打开，可以把子文件夹里的音效也列出来。", "\uE8B7",
+                _deep ? null : "开启深度", _deep ? null : () => { if (!_deep) ToggleDeepMode(); });
         else HideEmptyViews();
         RecordFolderNav(isLibrary: false, libRoot: _viewLibRoot, folderPath: folder.Path, title: folder.Name);
     }
@@ -374,7 +376,7 @@ public partial class MainWindow
             _currentFolder = null;
             _currentCollection = null;
             ContentTitle.Text = Lang.T("全部音档");
-            ContentStat.Text = "0 个音效";
+            ContentStat.Text = $"0 {Lang.T("个音效")}";
             CrumbBar.Children.Clear();
             ShowFirstRunEmpty();
             SyncActiveTabTitle();
@@ -394,7 +396,7 @@ public partial class MainWindow
         else
         {
             SetSharedAssets();
-            ContentStat.Text = $"{_all.Count} 个音效 · {_libs.Count} 个库";
+            ContentStat.Text = $"{_all.Count} {Lang.T("个音效")} · {_libs.Count} {Lang.T("个库")}";
         }
         if (!string.Equals(_sidePane, "fav", StringComparison.OrdinalIgnoreCase) && _allFilesNode is not null)
         {
@@ -469,7 +471,7 @@ public partial class MainWindow
 
         string qname = System.IO.Path.GetFileNameWithoutExtension(queryPath);
         int resultCount = Math.Max(0, _all.Count - (!string.IsNullOrWhiteSpace(queryPath) ? 1 : 0));
-        ContentStat.Text = $"{resultCount} 个 · 与「{qname}」听起来相近 · 按相似度排序";
+        ContentStat.Text = $"{resultCount} {Lang.T("个")} · {Lang.T("与")}「{qname}」{Lang.T("听起来相近")} · {Lang.T("按相似度排序")}";
         ShowAiResultBar(_aiIsSimilarView);
     }
     private void LoadRecentView()
@@ -481,8 +483,8 @@ public partial class MainWindow
             _favoritesOnly = false;
             _currentFolder = null;
             _currentCollection = null;
-            ContentTitle.Text = "最近导入";
-            ContentStat.Text = "0 个音效";
+            ContentTitle.Text = Lang.T("最近导入");
+            ContentStat.Text = $"0 {Lang.T("个音效")}";
             CrumbBar.Children.Clear();
             ShowFirstRunEmpty();
             SyncActiveTabTitle();
@@ -503,7 +505,7 @@ public partial class MainWindow
         catch (Exception ex) { CrashLog("读取最近导入失败：" + ex); rows = new List<FileRow>(); }
 
         SetAssets(rows);
-        ContentStat.Text = $"{_all.Count} 个音效 · 按导入时间倒序 · {_libs.Count} 个库";
+        ContentStat.Text = $"{_all.Count} {Lang.T("个音效")} · {Lang.T("按导入时间倒序")} · {_libs.Count} {Lang.T("个库")}";
     }
     private void LoadPlayedView()
     {
@@ -514,8 +516,8 @@ public partial class MainWindow
             _favoritesOnly = false;
             _currentFolder = null;
             _currentCollection = null;
-            ContentTitle.Text = "最近播放";
-            ContentStat.Text = "0 个音效";
+            ContentTitle.Text = Lang.T("最近播放");
+            ContentStat.Text = $"0 {Lang.T("个音效")}";
             CrumbBar.Children.Clear();
             ShowFirstRunEmpty();
             SyncActiveTabTitle();
@@ -543,7 +545,7 @@ public partial class MainWindow
 
         SetAssets(ordered);
         ContentStat.Text = _all.Count == 0
-            ? "还没有播放记录，悬停卡片试听一个就会记下"
+            ? Lang.T("还没有播放记录，悬停卡片试听一个就会记下")
             : $"{_all.Count} 个音效 · 按最近播放排序";
     }
     private void LoadFavoritesView(IEnumerable<string>? onlyPaths = null, string? titleOverride = null, IEnumerable<string>? onlyFolders = null)
@@ -561,8 +563,8 @@ public partial class MainWindow
             _favoritesOnly = false;
             _currentFolder = null;
             _currentCollection = null;
-            ContentTitle.Text = "收藏";
-            ContentStat.Text = "0 个收藏";
+            ContentTitle.Text = Lang.T("收藏");
+            ContentStat.Text = $"0 {Lang.T("个收藏")}";
             CrumbBar.Children.Clear();
             ShowFirstRunEmpty();
             SyncActiveTabTitle();
@@ -651,7 +653,7 @@ public partial class MainWindow
                 };
                 ShowCrumbs(fTrail);
                 ApplyContentLayout(showFolders: false, showAssets: true);
-                ContentStat.Text = $"在「{scopeTitle}」中找到 {_view.Count} 个结果 · “{activeQ}”";
+                ContentStat.Text = $"{Lang.T("在")}「{scopeTitle}」{Lang.T("中找到")} {_view.Count} {Lang.T("个结果")} · “{activeQ}”";
                 if (_view.Count == 0)
                     ShowEmptyView($"「{scopeTitle}」中没有匹配“{activeQ}”的音效", "可点左栏带色块的文件夹，或点面包屑返回全部搜索结果。", "\uE721");
                 else
@@ -763,7 +765,7 @@ public partial class MainWindow
         RebuildItemIndex();       // path → 卡片索引，补波形时用它直接定位
         if (_selected.Count == 0) ShowDetail(null);   // 换视图后右栏不该留着旧内容
         int missing = _all.Count(x => x.IsMissing);
-        ContentStat.Text = statOverride ?? (missing > 0 ? $"{_all.Count} 个音效 · {missing} 个丢失" : $"{_all.Count} 个音效");
+        ContentStat.Text = statOverride ?? (missing > 0 ? $"{_all.Count} {Lang.T("个音效")} · {missing} {Lang.T("个丢失")}" : $"{_all.Count} {Lang.T("个音效")}");
 
         AssetScrollViewer?.ScrollToTop();
 
@@ -855,8 +857,8 @@ public partial class MainWindow
 
         ApplyContentLayout(true, false);
         ShowFirstRunEmpty();
-        ContentTitle.Text = "全部音效";      // 删光库后仍回到「全部音效」，不要停在旧标题
-        ContentStat.Text = "0 个音效";
+        ContentTitle.Text = Lang.T("全部音效");      // 删光库后仍回到「全部音效」，不要停在旧标题
+        ContentStat.Text = $"0 {Lang.T("个音效")}";
         CrumbBar.Children.Clear();
         UpdatePlayerHeader(null);
 
@@ -871,7 +873,7 @@ public partial class MainWindow
 
         if (EmptyViewActionBtn is not null)
         {
-            EmptyViewActionBtn.Content = actionLabel ?? "";
+            EmptyViewActionBtn.Content = string.IsNullOrEmpty(actionLabel) ? "" : Lang.T(actionLabel);
             EmptyViewActionBtn.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -971,8 +973,8 @@ public partial class MainWindow
         // ── 面包屑：群组 › 群组名 › 子文件夹（和目录一样，每段可点回上层）
         var trail = new List<(string Label, FolderItem? Target, Action? Act)>();
         if (searching)
-            trail.Add(($"搜索 “{activeQ}”", null, () => EnterGlobalSearch(activeQ, recordNav: true)));
-        trail.Add(("群组", null, null));
+            trail.Add((Lang.T("搜索") + $" “{activeQ}”", null, () => EnterGlobalSearch(activeQ, recordNav: true)));
+        trail.Add((Lang.T("类别"), null, null));
         trail.Add((col.Name, null, () => LoadCollectionView(col)));
         if (!string.IsNullOrEmpty(dir))
             trail.Add((System.IO.Path.GetFileName(dir.TrimEnd('\\', '/')), null, null));
@@ -1010,7 +1012,7 @@ public partial class MainWindow
             string scopeName = string.IsNullOrEmpty(dir) ? col.Name : System.IO.Path.GetFileName(dir.TrimEnd('\\', '/'));
             ApplyContentLayout(showFolders: false, showAssets: true);
             ContentTitle.Text = $"{scopeName} · {activeQ}";
-            ContentStat.Text = $"在「{scopeName}」中找到 {_view.Count} 个结果 · “{activeQ}”";
+            ContentStat.Text = $"{Lang.T("在")}「{scopeName}」{Lang.T("中找到")} {_view.Count} {Lang.T("个结果")} · “{activeQ}”";
             if (_view.Count == 0)
                 ShowScopedSearchEmpty(scopeName, activeQ);
             else
@@ -1049,8 +1051,8 @@ public partial class MainWindow
             SetAssets(loose);
 
             ContentStat.Text = top.Count > 0
-                ? (_deep ? $"{top.Count} 个文件夹 · {loose.Count} 个音效" : $"{top.Count} 个文件夹 · {loose.Count} 个单独加入的音效")
-                : $"{loose.Count} 个音效";
+                ? (_deep ? $"{top.Count} {Lang.T("个文件夹")} · {loose.Count} {Lang.T("个音效")}" : $"{top.Count} {Lang.T("个文件夹")} · {loose.Count} {Lang.T("个单独加入的音效")}")
+                : $"{loose.Count} {Lang.T("个音效")}";
         }
         else
         {
@@ -1097,12 +1099,12 @@ public partial class MainWindow
 
             ApplyContentLayout(showFolders: subs.Count > 0, showAssets: true);
             SetAssets(files);
-            ContentStat.Text = subs.Count > 0 ? $"{subs.Count} 个文件夹 · {files.Count} 个音效" : $"{files.Count} 个音效";
+            ContentStat.Text = subs.Count > 0 ? $"{subs.Count} {Lang.T("个文件夹")} · {files.Count} {Lang.T("个音效")}" : $"{files.Count} {Lang.T("个音效")}";
         }
 
         ApplyCollectionUcsFilterToView();   // 4.12 尾巴：群组内只看某个 UCS 分类
         if (_all.Count == 0 && _subFolders.Count == 0)
-            ShowEmptyView("这个群组还是空的", "选中音效或整个文件夹，右键「加入到群组」或「整个文件夹加入群组…」。", "\uE8B7");
+            ShowEmptyView("这个类别还是空的", "选中音效或整个文件夹，右键「加入到类别」或「整个文件夹加入类别…」。", "\uE8B7");
         else
             HideEmptyViews();
         if (!string.IsNullOrWhiteSpace(dir))
@@ -1153,15 +1155,15 @@ public partial class MainWindow
             _favoritesOnly = false;
             _currentFolder = null;
             _currentCollection = null;
-            ContentTitle.Text = "全部音效";
-            ContentStat.Text = "0 个音效";
+            ContentTitle.Text = Lang.T("全部音效");
+            ContentStat.Text = $"0 {Lang.T("个音效")}";
             CrumbBar.Children.Clear();
             ShowFirstRunEmpty();
             SyncActiveTabTitle();
             return;
         }
 
-        ContentTitle.Text = "搜索";
+        ContentTitle.Text = Lang.T("搜索");
         _viewKind = ViewKind.All;
         _currentFolder = null;
         _currentCollection = null;
@@ -1208,17 +1210,18 @@ public partial class MainWindow
         if (hits < 0) hits = 0;
 
         ContentStat.Text = _relatedCount > 0
-            ? $"{_view.Count} 个结果 · “{q}”（命中 {hits} · 可能相关 {_relatedCount}）"
-            : $"{_view.Count} 个结果 · “{q}”";
+            ? $"{_view.Count} {Lang.T("个结果")} · “{q}”（{Lang.T("命中")} {hits} · {Lang.T("可能相关")} {_relatedCount}）"
+            : $"{_view.Count} {Lang.T("个结果")} · “{q}”";
 
         if (RelatedChip is not null && RelatedChipText is not null)
         {
             RelatedChip.Visibility = _relatedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-            RelatedChipText.Text = _showRelated ? "隐藏可能相关" : $"显示可能相关 {_relatedCount} 条";
+            RelatedChipText.Text = _showRelated ? Lang.T("隐藏可能相关") : $"{Lang.T("显示可能相关")} {_relatedCount} {Lang.T("条")}";
         }
 
         if (_view.Count == 0)
-            ShowEmptyView("没有找到匹配的音效", "换个关键词，或者用 #标签 / star:>=4 / dur:<2s 这类过滤语法。", "\uE721");
+            ShowEmptyView("没有找到匹配的音效", "换个关键词，或者用 #标签 / star:>=4 / dur:<2s 这类过滤语法。", "\uE721",
+                "清空搜索", () => ExitSearchFromUserClear());
         else
             HideEmptyViews();
     }
@@ -1379,7 +1382,8 @@ public partial class MainWindow
 
         // 有内容却一条都没筛出来 → 告诉用户是"搜索没命中"，而不是让他盯着空屏
         if (_view.Count == 0 && _all.Count > 0)
-            ShowEmptyView("没有匹配的音效", "换个关键词试试；把搜索框里的字删掉就能看到全部。\n也支持过滤语法：#标签、star:>=4、dur:<2s、sr:>48k、ch:2、type:wav、ucs:AIR（点搜索框里的「?」看说明）。", "\uE721");
+            ShowEmptyView("没有匹配的音效", "换个关键词试试；把搜索框里的字删掉就能看到全部。\n也支持过滤语法：#标签、star:>=4、dur:<2s、sr:>48k、ch:2、type:wav、ucs:AIR（点搜索框里的「?」看说明）。", "\uE721",
+                "清空搜索", () => ExitSearchFromUserClear());
         else if (_view.Count > 0)
             HideEmptyViews();
     }
@@ -1392,12 +1396,12 @@ public partial class MainWindow
         _favoritesOnly = false;
         _currentFolder = null;
 
-        ContentTitle.Text = "标签";
+        ContentTitle.Text = Lang.T("标签");
         _viewLibRoot = "*";
         ApplyContentLayout(false, false, showTags: true);
 
         var trail = _globalScope ? new List<(string Label, FolderItem? Target, Action? Act)>() : TrailFor(null);
-        trail.Add(("标签", null, null));
+        trail.Add((Lang.T("标签"), null, null));
         ShowCrumbs(trail);
 
         ClearSidebarSelection();

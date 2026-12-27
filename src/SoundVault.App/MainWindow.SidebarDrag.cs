@@ -304,7 +304,7 @@ public partial class MainWindow
         if (_viewKind == ViewKind.Groups)
             ShowGroupsLanding();
 
-        ShowToast(zone == DropPosition.Into ? "已移入群组" : "已调整群组位置");
+        ShowToast(zone == DropPosition.Into ? "已移入类别" : "已调整类别位置");
     }
 
     // ── 收藏區拖曳 ──────────────────────────────────────────
@@ -339,7 +339,7 @@ public partial class MainWindow
             return;
         }
 
-        _keyZone = KeyZone.Sidebar;
+        SetKeyZone(KeyZone.Sidebar);
         switch (pending.Kind)
         {
             case FavRowKind.FavGroup:

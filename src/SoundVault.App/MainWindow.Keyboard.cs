@@ -20,6 +20,28 @@ public partial class MainWindow
 
     private KeyZone _keyZone = KeyZone.Content;
     private bool _sidebarKeyNav;
+
+    private void SetKeyZone(KeyZone zone)
+    {
+        _keyZone = zone;
+        SyncKeyZoneVisual();
+    }
+
+    private void SyncKeyZoneVisual()
+    {
+        string sideTag = _keyZone == KeyZone.Sidebar ? "focused" : "";
+        if (SidebarFocusBar is not null) SidebarFocusBar.Tag = sideTag;
+        if (FolderList is not null) FolderList.Tag = sideTag;
+        if (CollectionList is not null) CollectionList.Tag = sideTag;
+        if (UcsList is not null) UcsList.Tag = sideTag;
+        if (FavList is not null) FavList.Tag = sideTag;
+        string contentTag = _keyZone == KeyZone.Content ? "focused" : "";
+        if (ContentFocusBar is not null) ContentFocusBar.Tag = contentTag;
+        if (AssetList is not null) AssetList.Tag = contentTag;
+        if (DualClap2List is not null) DualClap2List.Tag = contentTag;
+        if (DualGlapList is not null) DualGlapList.Tag = contentTag;
+        if (DetailFocusBar is not null) DetailFocusBar.Tag = _keyZone == KeyZone.Detail ? "focused" : "";
+    }
     private System.Windows.Threading.DispatcherTimer? _sidebarNavDebounce;
     private Action? _pendingSidebarNav;
 
@@ -98,13 +120,13 @@ public partial class MainWindow
     private void ContentArea_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && FindAncestor<TextBox>(d) is not null) return;
-        _keyZone = KeyZone.Content;
+        SetKeyZone(KeyZone.Content);
     }
 
     private void DetailPanel_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && FindAncestor<TextBox>(d) is not null) return;
-        _keyZone = KeyZone.Detail;
+        SetKeyZone(KeyZone.Detail);
     }
 
     /// <summary>處理分區導覽鍵位（依 ShortcutLookup 自訂綁定）；已處理回傳 true。</summary>
@@ -117,7 +139,7 @@ public partial class MainWindow
         {
             if (_keyZone == KeyZone.Sidebar)
             {
-                _keyZone = KeyZone.Content;
+                SetKeyZone(KeyZone.Content);
                 FocusKeyboard(true);
                 e.Handled = true;
                 return true;
@@ -135,14 +157,14 @@ public partial class MainWindow
         {
             if (_keyZone == KeyZone.Detail)
             {
-                _keyZone = KeyZone.Content;
+                SetKeyZone(KeyZone.Content);
                 FocusKeyboard(true);
                 e.Handled = true;
                 return true;
             }
             if (_keyZone == KeyZone.Content)
             {
-                _keyZone = KeyZone.Sidebar;
+                SetKeyZone(KeyZone.Sidebar);
                 FocusKeyboard(true);
                 e.Handled = true;
                 return true;

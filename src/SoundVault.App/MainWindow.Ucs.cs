@@ -237,7 +237,7 @@ public partial class MainWindow
         foreach (var catDef in Ucs.Categories)
         {
             string id = catDef.Id;
-            string cn = catDef.Cn;
+            string cn = Lang.T(catDef.Cn);
             int total = catCount.TryGetValue(id, out var n) ? n : 0;
 
             var observed = subCount.TryGetValue(id, out var s)
@@ -276,7 +276,7 @@ public partial class MainWindow
                     Sub = name,
                     IsCat = false,
                     Title = official.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) is { } hit
-                        ? $"{hit.Name}  {hit.Cn}"
+                        ? $"{hit.Name}  {Lang.T(hit.Cn)}"
                         : name,
                     Count = observed.TryGetValue(name, out var c) ? c : 0
                 });
@@ -287,7 +287,7 @@ public partial class MainWindow
                     Cat = id,
                     Sub = "",
                     IsCat = false,
-                    Title = "（未指定）",
+                    Title = Lang.T("（未指定）"),
                     Count = observed[""]
                 });
         }
@@ -399,7 +399,7 @@ public partial class MainWindow
         _ucsSubSet = false;
 
         ShowCrumbs(new List<(string Label, FolderItem? Target, Action? Act)> { ("UCS", null, null) });
-        ContentTitle.Text = "UCS 分类";
+        ContentTitle.Text = Lang.T("UCS 分类");
         ApplyContentLayout(false, true);
 
         _all.Clear();
@@ -414,7 +414,7 @@ public partial class MainWindow
             "UCS 按行业标准分 82 大类 / 753 小类。展开一个门类，点其中一条即可看到该类素材。",
             "\uE8B7");
 
-        ContentStat.Text = "UCS 分类";
+        ContentStat.Text = Lang.T("UCS 分类");
     }
 
     private void LoadUcsView(string cat, string? sub = null)
@@ -445,24 +445,24 @@ public partial class MainWindow
 
         var trail = new List<(string Label, FolderItem? Target, Action? Act)>();
         if (searching)
-            trail.Add(($"搜索 “{activeQ}”", null, () => EnterGlobalSearch(activeQ, recordNav: true)));
+            trail.Add((Lang.T("搜索") + $" “{activeQ}”", null, () => EnterGlobalSearch(activeQ, recordNav: true)));
         trail.Add(("UCS", null, () => LoadUcsView("", null)));
         if (_ucsCat.Length > 0)
         {
-            string cn = Ucs.ChineseName(_ucsCat);
+            string cn = Lang.T(Ucs.ChineseName(_ucsCat));
             trail.Add((Ucs.Uncategorized.Equals(_ucsCat, StringComparison.OrdinalIgnoreCase) ? _ucsCat : $"{_ucsCat} {cn}", null,
                        () => LoadUcsView(_ucsCat, null)));
         }
-        if (_ucsSubSet) trail.Add((_ucsSub.Length > 0 ? _ucsSub : "（未指定）", null, null));
+        if (_ucsSubSet) trail.Add((_ucsSub.Length > 0 ? _ucsSub : Lang.T("（未指定）"), null, null));
         ShowCrumbs(trail);
 
         string baseTitle = _ucsSubSet
-            ? (_ucsSub.Length > 0 ? _ucsSub : "（未指定）")
+            ? (_ucsSub.Length > 0 ? _ucsSub : Lang.T("（未指定）"))
             : _ucsCat.Length > 0
                 ? (Ucs.Uncategorized.Equals(_ucsCat, StringComparison.OrdinalIgnoreCase)
                     ? _ucsCat
-                    : $"{_ucsCat} · {Ucs.ChineseName(_ucsCat)}")
-                : "UCS 分类";
+                    : $"{_ucsCat} · {Lang.T(Ucs.ChineseName(_ucsCat))}")
+                : Lang.T("UCS 分类");
         ContentTitle.Text = searching ? $"{baseTitle} · {activeQ}" : baseTitle;
 
         ApplyContentLayout(false, true);
@@ -488,7 +488,7 @@ public partial class MainWindow
             if (_selected.Count == 0) ShowDetail(null);
             AssetScrollViewer?.ScrollToTop();
 
-            ContentStat.Text = $"在「{baseTitle}」中找到 {_view.Count} 个结果 · “{activeQ}”";
+            ContentStat.Text = $"{Lang.T("在")}「{baseTitle}」{Lang.T("中找到")} {_view.Count} {Lang.T("个结果")} · “{activeQ}”";
             if (_view.Count == 0)
                 ShowScopedSearchEmpty(baseTitle, activeQ);
             else
@@ -534,8 +534,8 @@ public partial class MainWindow
         SetAssets(rows);
 
         ContentStat.Text = _ucsCat.Length == 0
-            ? $"{rows.Count} 个音效 · 只按文件名识别，不改文件"
-            : $"{rows.Count} 个音效" + (_ucsSubSet ? "" : " · 含所有二级");
+            ? $"{rows.Count} {Lang.T("个音效")} · {Lang.T("只按文件名识别，不改文件")}"
+            : $"{rows.Count} {Lang.T("个音效")}" + (_ucsSubSet ? "" : $" · {Lang.T("含所有二级")}");
 
         if (rows.Count == 0)
             ShowEmptyView("这一类里还没有音效",

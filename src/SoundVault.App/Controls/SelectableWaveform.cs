@@ -237,6 +237,8 @@ public sealed class SelectableWaveform : FrameworkElement
         DrawMarks(marks, w, h, played);
     }
 
+    private static readonly Typeface ChannelFace = new("Segoe UI");
+
     /// <summary>波形上方的靜態標記：聲道分隔、切點、入出點。</summary>
     private void DrawMarks(DrawingContext dc, double w, double h, Brush played)
     {
@@ -249,12 +251,11 @@ public sealed class SelectableWaveform : FrameworkElement
             dc.Pop();
 
             double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var tf = new Typeface("Segoe UI");
-            dc.PushOpacity(0.55);
+            dc.PushOpacity(0.85);
             var lblL = new FormattedText("L", System.Globalization.CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, tf, 9.5, _channelLabelBrush, dpi);
+                FlowDirection.LeftToRight, ChannelFace, 9.5, _channelLabelBrush, dpi);
             var lblR = new FormattedText("R", System.Globalization.CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight, tf, 9.5, _channelLabelBrush, dpi);
+                FlowDirection.LeftToRight, ChannelFace, 9.5, _channelLabelBrush, dpi);
             dc.DrawText(lblL, new Point(6, 3));
             dc.DrawText(lblR, new Point(6, h * 0.5 + 3));
             dc.Pop();
@@ -601,6 +602,19 @@ public sealed class SelectableWaveform : FrameworkElement
         InvalidateVisual();
         InOutChanged?.Invoke(_inMs, _outMs);
         e.Handled = true;
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_dragEdge == DragEdge.None && !_dragging && !_insideSelDown) return;
+        _dragEdge = DragEdge.None;
+        _dragging = false;
+        _insideSelDown = false;
+        _dragOutRaised = false;
+        _hoverEdge = DragEdge.None;
+        Cursor = Cursors.Cross;
+        InvalidateVisual();
     }
 
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)

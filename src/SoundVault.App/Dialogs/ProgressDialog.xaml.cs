@@ -36,7 +36,7 @@ public partial class ProgressDialog : Window
 
     public void Finish(string message)
     {
-        TitleText.Text = message;
+        TitleText.Text = Services.Lang.T(message);
         DetailText.Text = "";
         CountText.Text = "";
         CancelBtn.Visibility = Visibility.Collapsed;
@@ -46,7 +46,7 @@ public partial class ProgressDialog : Window
     {
         e.Handled = true;
         Cancelled = true;
-        TitleText.Text = "正在取消…";
+        TitleText.Text = Services.Lang.T("正在取消…");
         CancelBtn.Visibility = Visibility.Collapsed;
     }
 

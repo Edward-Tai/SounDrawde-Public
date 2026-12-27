@@ -9,12 +9,11 @@ using SoundVault.App.Services;
 namespace SoundVault.App;
 
 /// <summary>
-/// 外壳：托盘常驻、开机自启、全局热键浮窗（全库搜索）、界面语言。
+/// 外壳：托盘常驻、开机自启、界面语言。
 /// </summary>
 public partial class MainWindow
 {
     private Tray? _tray;
-    private QuickWindow? _quick;
     private bool _quitting;
 
     protected override void OnContentRendered(EventArgs e)
@@ -47,7 +46,6 @@ public partial class MainWindow
             else Autostart.Set(_store.AutostartEnabled);
             ApplyShellSettings();
             InitSemantic();
-            RegisterHotKey();
 
             Closing += (_, e) =>
             {
@@ -55,6 +53,7 @@ public partial class MainWindow
                 e.Cancel = true;
                 HideToTray();
             };
+            Closed += (_, _) => CleanupShellOnClose();
 
             // SV_PILL_TEST=1：等价于用户点一下 AI 状态胶囊
             if (Environment.GetEnvironmentVariable("SV_PILL_TEST") == "1")
@@ -77,8 +76,6 @@ public partial class MainWindow
                 }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             if (Environment.GetEnvironmentVariable("SV_TABS_TEST") == "1")
                 Dispatcher.BeginInvoke(new Action(() => RunTabsProbe()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            if (Environment.GetEnvironmentVariable("SV_QUICK_TEST") == "1")
-                Dispatcher.BeginInvoke(new Action(() => ShowQuickSearch()), System.Windows.Threading.DispatcherPriority.Background);
 
             // 自测（SV_DRAG_PROBE=1）：在窗口正中放一块"影子卡片"，确认 DragLayer 真的能画出来
             if (Environment.GetEnvironmentVariable("SV_DRAG_PROBE") == "1")
@@ -111,29 +108,12 @@ public partial class MainWindow
                 }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
 #endif
 
-            Log.Info("外壳", $"托盘={_store.TrayEnabled} 自启={_store.AutostartEnabled} 语言={Lang.Effective} 热键={HotKey.ActiveName}");
+            Log.Info("外壳", $"托盘={_store.TrayEnabled} 自启={_store.AutostartEnabled} 语言={Lang.Effective}");
         }
         catch (Exception ex)
         {
             Log.Warn("外壳", "初始化失败", ex);
         }
-    }
-
-    private void RegisterHotKey()
-    {
-        if (_store.HotKeyDisabled)
-        {
-            HotKey.Unregister();
-            Log.Info("热键", "全局热键已停用");
-            return;
-        }
-
-        var custom = (_store.HotKeyMods, _store.HotKeyVk) is var (m, v) && v != 0 && m != 0
-            ? ((uint Mods, uint Vk, string Name)?)((m, v, _store.HotKeyName))
-            : null;
-
-        Log.Info("热键", $"store 热键值 mods={_store.HotKeyMods} vk={_store.HotKeyVk} name={_store.HotKeyName}");
-        HotKey.Register(this, ShowQuickSearch, custom);
     }
 
     /// <summary>设置改过之后重新套一遍。</summary>
@@ -144,7 +124,7 @@ public partial class MainWindow
             if (_tray is null)
             {
                 _tray = new Tray();
-                _tray.Install(this, RestoreFromTray, ShowQuickSearch, QuitApp);
+                _tray.Install(this, RestoreFromTray, QuitApp);
             }
         }
         else
@@ -174,88 +154,16 @@ public partial class MainWindow
         Activate();
     }
 
+    private void CleanupShellOnClose()
+    {
+        _tray?.Dispose();
+        _tray = null;
+    }
+
     private void QuitApp()
     {
         _quitting = true;
-        HotKey.Unregister();
-        _tray?.Dispose();
-        _tray = null;
-        _quick?.Close();
+        CleanupShellOnClose();
         Application.Current.Shutdown();
-    }
-
-    // ── 快捷搜索（全库）──────────────────────────────────────
-
-    private void ShowQuickSearch()
-    {
-        if (_quick is null)
-        {
-            _quick = new QuickWindow();
-            _quick.Bind(QuickSearch, QuickPlay, () => _sharedLoad is not null && !SharedItemsReady);
-        }
-
-        // 热键一次开、再按一次关
-        if (_quick.IsVisible)
-        {
-            _quick.Hide();
-            Log.Action("shell", "quick-close");
-            return;
-        }
-
-        _quick.Refresh();
-        _quick.PlaceAtCursor();
-        _quick.Show();
-        _quick.Activate();
-        Log.Action("shell", "quick-open");
-        Log.Info("外壳", $"快捷搜索打开：全库 {(SharedItemsReady ? _searchItems!.Count.ToString() : "載入中")} 条");
-    }
-
-    /// <summary>所有库的所有音效（懒加载，与主窗口轻量搜索缓存共用同一份清单）。</summary>
-    private List<AssetItem> GlobalAssets()
-    {
-        try { return GlobalSearchItems(); }
-        catch (Exception ex)
-        {
-            Log.Warn("外壳", "全库缓存失败", ex);
-            return new List<AssetItem>();
-        }
-    }
-
-    private List<QuickWindow.Item> QuickSearch(string q)
-    {
-        var list = new List<QuickWindow.Item>();
-        try
-        {
-            // 清單還沒好：先開背景載入並回傳空清單，完成後浮窗會自動重新整理
-            if (ShouldLoadAllInBackground()) { BeginSharedLoad(); return list; }
-
-            var query = SearchQuery.Parse(q);
-            foreach (var a in GlobalAssets())
-            {
-                if (q.Length > 0 && !query.Matches(a)) continue;
-
-                list.Add(new QuickWindow.Item
-                {
-                    Path = a.FilePath,
-                    Name = a.DisplayName,
-                    Meta = a.Meta,
-                    Ext = a.ExtText
-                });
-
-                if (list.Count >= 80) break;
-            }
-        }
-        catch (Exception ex) { Log.Warn("快捷搜索", "查询失败", ex); }
-        return list;
-    }
-
-    private void QuickPlay(string path)
-    {
-        try
-        {
-            _audio.Play(path, loop: true);
-            PlayerLabel.Text = System.IO.Path.GetFileName(path);
-        }
-        catch (Exception ex) { Log.Warn("快捷搜索", "播放失败", ex); }
     }
 }

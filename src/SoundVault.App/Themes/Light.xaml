@@ -2,18 +2,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <!-- ===== 浅色 token ===== -->
-      <!-- 鼠标光晕（浅色：墨色，白底上白光是看不见的） -->
-    <RadialGradientBrush x:Key="PointerGlowBrush">
-        <GradientStop Offset="0" Color="#7A38BDF8"/>
-        <GradientStop Offset="0.5" Color="#3338BDF8"/>
-        <GradientStop Offset="1" Color="#0038BDF8"/>
-    </RadialGradientBrush>
 <SolidColorBrush x:Key="WindowBg"        Color="#FFEAEDF3"/>
   <SolidColorBrush x:Key="PanelBg"         Color="#B8FFFFFF"/>
   <SolidColorBrush x:Key="PanelBorder"     Color="#2E000000"/>
   <SolidColorBrush x:Key="TextPrimary"     Color="#FF12161F"/>
   <SolidColorBrush x:Key="TextSecondary"   Color="#FF49515F"/>
-  <SolidColorBrush x:Key="TextTertiary"    Color="#FF6E7686"/>
+  <SolidColorBrush x:Key="TextTertiary"    Color="#FF5B6373"/>
   <SolidColorBrush x:Key="Accent"          Color="#FF0369A1"/>
   <SolidColorBrush x:Key="AccentSoft"      Color="#220369A1"/>
   <SolidColorBrush x:Key="AccentBorder"    Color="#800369A1"/>
@@ -38,6 +32,13 @@
   <SolidColorBrush x:Key="ScrollThumb"     Color="#33000000"/>
   <SolidColorBrush x:Key="Divider"         Color="#33000000"/>
   <SolidColorBrush x:Key="PillHoverBg"     Color="#14000000"/>
+  <SolidColorBrush x:Key="PillBg"          Color="#B8FFFFFF"/>
+  <SolidColorBrush x:Key="PillBorder"      Color="#2E000000"/>
+  <Thickness x:Key="PillBorderThickness">1</Thickness>
+  <SolidColorBrush x:Key="PillOnBg"        Color="#220369A1"/>
+  <SolidColorBrush x:Key="PillOnHoverBg"   Color="#330369A1"/>
+  <SolidColorBrush x:Key="PillOnBorder"    Color="#800369A1"/>
+  <Thickness x:Key="PillOnBorderThickness">1</Thickness>
   <SolidColorBrush x:Key="AccentSoftHover" Color="#330369A1"/>
 
   <Style x:Key="T1" TargetType="TextBlock">

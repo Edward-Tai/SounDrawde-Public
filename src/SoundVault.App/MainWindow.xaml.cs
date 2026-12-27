@@ -32,9 +32,18 @@ public partial class MainWindow : Window
     private static Store LoadStore()
     {
         var s = Store.Load();
+        Services.Lang.Set(s.LangCode);
         Controls.SmoothScroll.Enabled = s.ScrollAnim;
         Controls.SmoothScroll.DurationMs = s.ScrollAnimMs > 0 ? s.ScrollAnimMs : 140;
         return s;
+    }
+
+    private void RefreshLocalizedDynamicUi()
+    {
+        if (UcsList is not null && _ucsNodes.Count > 0) BuildUcsTree(forceReload: false);
+        if (TagGroupList is not null) { RebuildTagSwatches(); BuildTagPanel(); UpdateTagModeButtons(); }
+        if (FxPresetBox is not null) { FillPresetBox(); UpdateDragApplyText(); UpdatePreviewLenText(); UpdateAbText(); RebuildFxPanes(); }
+        if (_detailItem is not null) ShowUcsEditor(_detailItem);
     }
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(140) };
     private readonly DispatcherTimer _scanPillTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
@@ -137,7 +146,7 @@ public partial class MainWindow : Window
         Loaded += OnLoaded;
         LocationChanged += (_, _) => CaptureWindowBounds();
         SizeChanged += (_, _) => CaptureWindowBounds();
-        StateChanged += (_, _) => { CaptureWindowBounds(); if (_winBoundsReady) _store.Save(); };
+        StateChanged += (_, _) => { CaptureWindowBounds(); SyncMaxButton(); if (_winBoundsReady) _store.Save(); };
         Closing += (_, _) => { CaptureWindowBounds(); _store.Save(); };
         Closed += (_, _) => { _loadsClosed = true; CancelSharedLoad(); };
         Closed += (_, _) =>
@@ -248,6 +257,10 @@ public partial class MainWindow : Window
         // v1.0.4：左栏停在哪一页（目录 / 群组）
         ShowSidePane(_store.SidePane, save: false);
 
+        // 初始化並套用左側欄頁籤與右下角播放列膠囊自訂順序
+        InitStripReordering();
+        ApplyStripOrders();
+
         // 按住波形上的选区块往外拖 = 拖出切片
         DetailWave.SelectionDragOut += DragSliceOut;
         DetailWave.ZoomChanged += z => UpdateWaveZoomUi(z);
@@ -302,7 +315,6 @@ public partial class MainWindow : Window
 
         // 诊断：软件渲染（Tier 0）会让每帧 CPU 合成整窗，播放头就卡
         try { Log.Info("渲染", $"层级={RenderCapability.Tier >> 16} 模式={RenderOptions.ProcessRenderMode}"); } catch { }
-        HookPointerGlow();
 
         var roots = _store.Libraries.Select(TryFullPath).Where(Directory.Exists).ToList();
 
@@ -402,6 +414,8 @@ public partial class MainWindow : Window
         _winBoundsReady = true;
 
         FocusKeyboard(true);        // 启动时还没有人在搜索，强制把焦点收回到窗口
+        SyncKeyZoneVisual();
+        SyncMaxButton();
         LogStartup("首屏可交互");
 
 
@@ -1505,7 +1519,7 @@ public partial class MainWindow : Window
         => s.Length <= max ? s : s.Substring(0, max - 1) + "…";
 
     /// <summary>取消扫描（P1）：解析阶段不写库，直接回到原状。</summary>
-    private void ScanCancel_Click(object sender, MouseButtonEventArgs e)
+    private void ScanCancel_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         try
@@ -1643,8 +1657,7 @@ public partial class MainWindow : Window
             "  peak:>-1           峰值高于 -1 dBFS\n" +
             "  key:Am             调性（支持 ebm 等价 D#m，key:none 找无音高）\n" +
             "  width:wide         声场宽度（mono / stereo / wide / phase / >0.5）\n\n" +
-            "例：打破玻璃 -门 star:>=4 dur:<3s  =「4 星以上、短于 3 秒且不含门的打破玻璃音效」。\n" +
-            "写好之后点工具栏的「保存搜索」，就能存成左栏的智能文件夹。");
+            "例：打破玻璃 -门 star:>=4 dur:<3s  =「4 星以上、短于 3 秒且不含门的打破玻璃音效」。");
     }
     // ── 右键菜单（鼠标优先：标签、评分、复制路径、在资源管理器里显示）──
 
@@ -1968,14 +1981,14 @@ public partial class MainWindow : Window
     /// <summary>建一个空群组：菜单、空状态按钮共用。</summary>
     private void CreateNewCollection()
     {
-        var name = InputDialog.Ask(this, "新建群组", "群组名称", "我的群组");
+        var name = InputDialog.Ask(this, "新建类别", "类别名称", "我的类别");
         if (string.IsNullOrWhiteSpace(name)) return;
 
         var col = new Collection { Name = name.Trim() };
         _store.Collections.Add(col);
         _store.Save();
         RefreshCollections();
-        ShowToast("已新建群组：" + col.Name);
+        ShowToast("已新建类别：" + col.Name);
     }
 
     /// <summary>群组同层上移 / 下移，刷新后立刻反映到侧栏与总览卡片。</summary>
@@ -2078,7 +2091,7 @@ public partial class MainWindow : Window
 
         menu.Items.Add(new Separator());
 
-        var removeDir = new MenuItem { Header = "从群组移除此文件夹内所有音效" };
+        var removeDir = new MenuItem { Header = "从类别移除此文件夹内所有音效" };
         removeDir.Click += (_, _) => RemoveFolderPathsFromGroup(col, folderPath);
         menu.Items.Add(removeDir);
 
@@ -2137,7 +2150,7 @@ public partial class MainWindow : Window
         if (_currentCollection is not null && _viewKind == ViewKind.Collection)
             LoadCollectionView(_currentCollection, null);
 
-        ShowToast(removed > 0 ? $"已从群组移除 {removed} 个音效" : "已从群组移除文件夹");
+        ShowToast(removed > 0 ? $"已从类别移除 {removed} 个音效" : "已从类别移除文件夹");
     }
 
     /// <summary>群组行的 ⋯ 按钮：重命名 / 删除。</summary>
@@ -2153,7 +2166,7 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu();
 
-        var sub = new MenuItem { Header = "新建子群组…" };
+        var sub = new MenuItem { Header = "新建子类别…" };
         sub.Click += (_, _) => CreateSubGroup(col);
         menu.Items.Add(sub);
 
@@ -2243,10 +2256,10 @@ public partial class MainWindow : Window
         var down = new MenuItem { Header = "下移" };
         down.Click += (_, _) => MoveCollection(col, +1);
 
-        var rename = new MenuItem { Header = "重命名群组…" };
+        var rename = new MenuItem { Header = "重命名类别…" };
         rename.Click += (_, _) =>
         {
-            var name = InputDialog.Ask(this, "重命名群组", "群组名称", col.Name);
+            var name = InputDialog.Ask(this, "重命名类别", "类别名称", col.Name);
             if (string.IsNullOrWhiteSpace(name)) return;
             col.Name = name.Trim();
             _store.Save();
@@ -2254,14 +2267,14 @@ public partial class MainWindow : Window
             ShowToast("已改名为：" + col.Name);
         };
 
-        var del = new MenuItem { Header = "删除群组" };
+        var del = new MenuItem { Header = "删除类别" };
         del.Click += (_, _) =>
         {
             var hasKids = _store.Collections.Any(x => string.Equals(x.ParentId, col.Id, StringComparison.OrdinalIgnoreCase));
             var msg = hasKids
-                ? $"删除「{col.Name}」？它下面的子群组会一起删除（音效文件本身不会动）。"
+                ? $"删除「{col.Name}」？它下面的子类别会一起删除（音效文件本身不会动）。"
                 : $"删除「{col.Name}」？（音效文件本身不会动）";
-            if (!Dialogs.MessageDialog.Confirm(this, "删除群组", msg)) return;
+            if (!Dialogs.MessageDialog.Confirm(this, "删除类别", msg)) return;
             DeleteGroupTree(col);
         };
 
@@ -2286,14 +2299,14 @@ public partial class MainWindow : Window
     {
         if (_selected.Count == 0)
         {
-            ShowToast("先选中要加入群组的音效");
+            ShowToast("先选中要加入类别的音效");
             return;
         }
 
         var col = target;
         if (col is null)
         {
-            var name = InputDialog.Ask(this, "新建群组", "群组名称", "我的群组");
+            var name = InputDialog.Ask(this, "新建类别", "类别名称", "我的类别");
             if (string.IsNullOrWhiteSpace(name)) return;
             col = new Collection { Name = name.Trim() };
             _store.Collections.Add(col);
@@ -2442,7 +2455,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>点卡片上的星星：点第 N 颗 = N 星；再点同一颗 = 清零。纯鼠标操作。</summary>
-    private void Star_Click(object sender, RoutedPropertyChangedEventArgs<int> e)
+    internal void Star_Click(object sender, RoutedPropertyChangedEventArgs<int> e)
     {
         _canDrag = false;
         if ((sender as FrameworkElement)?.DataContext is not AssetItem a) return;
@@ -3164,8 +3177,27 @@ public partial class MainWindow : Window
 
     private void Vol_MouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (!_volDragging) return;
         _volDragging = false;
         VolTrack.ReleaseMouseCapture();
+        _store.Volume = _audio.Volume;
+        _store.Save();
+        e.Handled = true;
+    }
+
+    private void Vol_LostCapture(object sender, MouseEventArgs e)
+    {
+        if (!_volDragging) return;
+        _volDragging = false;
+        _store.Volume = _audio.Volume;
+        _store.Save();
+    }
+
+    private void Vol_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        float step = e.Delta > 0 ? 0.05f : -0.05f;
+        _audio.Volume = (float)Math.Clamp(_audio.Volume + step, 0f, 1f);
+        UpdateVolumeUi();
         _store.Volume = _audio.Volume;
         _store.Save();
         e.Handled = true;
@@ -3237,6 +3269,20 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void Speed_LostCapture(object sender, MouseEventArgs e) => _speedDragging = false;
+
+    private void Speed_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        double frac = Math.Clamp((Math.Log(_audio.PlaybackSpeed, 5.0) + 1.0) * 0.5, 0, 1);
+        double next = Math.Clamp(frac + (e.Delta > 0 ? 0.05 : -0.05), 0, 1);
+        if (Math.Abs(next - 0.5) < 0.025)
+            _audio.PlaybackSpeed = 1f;
+        else
+            _audio.PlaybackSpeed = (float)Math.Pow(5.0, next * 2.0 - 1.0);
+        UpdateSpeedUi();
+        e.Handled = true;
+    }
+
     private void SpeedReset_Click(object sender, MouseButtonEventArgs e)
     {
         _audio.PlaybackSpeed = 1f;
@@ -3272,7 +3318,7 @@ public partial class MainWindow : Window
 
         int pct = (int)Math.Round(_audio.PlaybackSpeed * 100);
         SpeedText.Text = $"{pct}%";
-        SpeedText.SetResourceReference(TextBlock.ForegroundProperty, Math.Abs(pct - 100) <= 1 ? "TextSecondary" : "Accent");
+        SpeedText.Tag = Math.Abs(pct - 100) <= 1 ? "" : "changed";
     }
 
     // ── 底部波形水平縮放（1x – 16x） ─────────────────────────
@@ -3304,6 +3350,17 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void WaveZoom_LostCapture(object sender, MouseEventArgs e) => _waveZoomDragging = false;
+
+    private void WaveZoom_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        double cur = Math.Clamp(DetailWave.Zoom, 1.0, 16.0);
+        double next = e.Delta > 0 ? cur * 1.25 : cur / 1.25;
+        DetailWave.Zoom = Math.Clamp(next, 1.0, 16.0);
+        UpdateWaveZoomUi(DetailWave.Zoom);
+        e.Handled = true;
+    }
+
     private void SetWaveZoomFrom(double x)
     {
         double w = WaveZoomTrack.ActualWidth;
@@ -3321,7 +3378,7 @@ public partial class MainWindow : Window
         double frac = Math.Clamp(Math.Log(Math.Clamp(zoom, 1.0, 16.0), 16.0), 0, 1);
         WaveZoomFill.Width = Math.Max(0, w * frac);
         WaveZoomThumb.Margin = new Thickness(Math.Max(0, w * frac - 5), 0, 0, 0);
-        WaveZoomTrack.ToolTip = Services.Lang.T($"波形缩放：{zoom:0.0}x（双击恢复 1x）");
+        WaveZoomTrack.ToolTip = Services.Lang.T($"波形缩放：{zoom:0.0}x（滚轮微调，双击恢复 1x）");
     }
 
     // ── 排序 / 深度 ─────────────────────────────────────────
@@ -3405,12 +3462,17 @@ public partial class MainWindow : Window
 
     private void Depth_Click(object sender, MouseButtonEventArgs e)
     {
+        e.Handled = true;
+        ToggleDeepMode();
+    }
+
+    private void ToggleDeepMode()
+    {
         _deep = !_deep;
         Services.Lang.SetText(DepthText, _deep ? "深度：开" : "深度：关");
         _store.DeepMode = _deep;
         _store.Save();
         SyncTogglePills();
-        e.Handled = true;
 
         InvalidateViewSig();
         if (_currentFolder is not null) OpenFolder(_currentFolder);
@@ -3497,7 +3559,7 @@ public partial class MainWindow : Window
         TagPageList.ItemsSource = counts.Select(c => new TagRow(c.Tag, c.Count)).ToList();
 
         int files = counts.Sum(c => c.Count);
-        ContentStat.Text = $"{counts.Count} 个标签 · {files} 处标记";
+        ContentStat.Text = $"{counts.Count} {Lang.T("个标签")} · {files} {Lang.T("处标记")}";
 
         if (counts.Count == 0)
             ShowEmptyView("还没有标签", "点任意卡片底部的「＋ 标签」就能加；一个音效可以有多个标签。", "\uE8B7");
@@ -3523,7 +3585,7 @@ public partial class MainWindow : Window
         ApplyContentLayout(false, true);
 
         var trail = TrailFor(null);
-        trail.Add(("标签", null, LoadTagsView));       // 这一段可以点回标签页
+        trail.Add((Lang.T("标签"), null, LoadTagsView));       // 这一段可以点回标签页
         trail.Add(("#" + tag, null, null));
         ShowCrumbs(trail);
 
@@ -3537,7 +3599,7 @@ public partial class MainWindow : Window
             ? _db.FilesByPaths(paths)
             : new List<FileRow>();
         SetAssets(rows);
-        ContentStat.Text = $"{rows.Count} 个音效";
+        ContentStat.Text = $"{rows.Count} {Lang.T("个音效")}";
 
         if (rows.Count == 0)
             ShowEmptyView("这个标签下还没有音效", "回「标签」页点「删除」可以清掉这个标签。", "\uE8B7");
@@ -3609,6 +3671,17 @@ public partial class MainWindow : Window
         if (!_titleDragArmed) return;
         _titleDragArmed = false;
         Mouse.Capture(null);
+    }
+
+    private void TitleBar_LostCapture(object sender, MouseEventArgs e) => _titleDragArmed = false;
+
+    private void SyncMaxButton()
+    {
+        if (MaxBtn is null) return;
+        bool max = WindowState == WindowState.Maximized;
+        MaxBtn.Content = max ? "\uE923" : "\uE922";
+        MaxBtn.ToolTip = Services.Lang.T(max ? "还原" : "最大化");
+        System.Windows.Automation.AutomationProperties.SetName(MaxBtn, Services.Lang.T(max ? "还原窗口" : "最大化窗口"));
     }
 
     // ── 无边框窗口最大化：要限制在"工作区"内，否则会被任务栏挡住（v0.9.1 修复）──
@@ -3776,43 +3849,9 @@ public partial class MainWindow : Window
     private void MaxBtn_Click(object sender, RoutedEventArgs e) => ToggleMax();
     private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
 
-    // ── 指针跟随高光 + 主题过渡（v0.11）───────────────────
+    // ── 主题过渡（v0.11）───────────────────
+    // 保留給 MainWindow.Audio.cs 的 Wave_MouseMove 拖曳定位節流計時
     private readonly System.Diagnostics.Stopwatch _glowClock = System.Diagnostics.Stopwatch.StartNew();
-    private double _lastGlowMs = -100;
-    private bool _glowHooked;
-
-    /// <summary>挂上鼠标跟随；只在窗口内移动时更新光斑位置（节流到 ~60fps）。</summary>
-    private void HookPointerGlow()
-    {
-        if (_glowHooked) return;
-        _glowHooked = true;
-
-        MouseMove += (_, e) =>
-        {
-            double now = _glowClock.Elapsed.TotalMilliseconds;
-            if (now - _lastGlowMs < 16) return;          // 60fps 足够，别每个像素都算
-            _lastGlowMs = now;
-
-            var p = e.GetPosition(Root);
-            PointerGlowShift.X = p.X - PointerGlow.Width / 2;
-            PointerGlowShift.Y = p.Y - PointerGlow.Height / 2;
-        };
-
-        MouseEnter += (_, _) => AnimateGlow(0.75, 220);
-        MouseLeave += (_, _) => AnimateGlow(0.0, 260);
-    }
-
-    private void AnimateGlow(double to, int ms)
-    {
-        PointerGlow.BeginAnimation(OpacityProperty,
-            new System.Windows.Media.Animation.DoubleAnimation(to, TimeSpan.FromMilliseconds(ms))
-            {
-                EasingFunction = new System.Windows.Media.Animation.CubicEase
-                {
-                    EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut
-                }
-            });
-    }
 
     /// <summary>切换深浅色时让内容淡入一下，别硬切。</summary>
     private void PlayThemeTransition()
@@ -3949,6 +3988,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
             }
             _store.Glass = dlg.GlassValue;
             _store.Radius = dlg.RadiusValue;
+            _store.PillStyle = dlg.PillStyleValue;
             _store.Mica = dlg.MicaEnabled;
 
             // 滚动动画（P7）：保存即生效，不用重启
@@ -3957,18 +3997,14 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
             if (_store.ShowUcsBadge != dlg.UcsBadgeEnabled || _store.LangCode != dlg.LangCode2) BumpDataVersion();
             _store.ShowUcsBadge = dlg.UcsBadgeEnabled;
             ApplyUcsCardMetrics();
-            _store.HotKeyMods = dlg.HotKeyMods2;
-            _store.HotKeyVk = dlg.HotKeyVk2;
-            _store.HotKeyName = dlg.HotKeyName2;
-            _store.HotKeyDisabled = dlg.HotKeyDisabled2;
             _store.LangCode = dlg.LangCode2;
             Services.Lang.Set(_store.LangCode);
-            RegisterHotKey();       // 热键改了要重新注册
+            RefreshLocalizedDynamicUi();
             _store.ScrollAnim = dlg.SmoothScrollEnabled;
             _store.ScrollAnimMs = dlg.SmoothScrollMs;
             SoundVault.App.Controls.SmoothScroll.Enabled = _store.ScrollAnim;
             SoundVault.App.Controls.SmoothScroll.DurationMs = _store.ScrollAnimMs;
-            SurfaceTheme.Apply(_store.Glass, _store.Radius);
+            SurfaceTheme.Apply(_store.Glass, _store.Radius, _store.PillStyle);
             ApplyMica(_store.Mica);
             RefreshUcsBadges();      // v1.0.4.3：UCS 标签开关立刻生效
         }
@@ -4142,9 +4178,9 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
     private void SyncPinButton()
     {
         Services.UiRes.Set(PinBtn, System.Windows.Controls.Control.ForegroundProperty, Topmost ? "Accent" : "TextSecondary");
-        PinBtn.ToolTip = Topmost
+        PinBtn.ToolTip = Services.Lang.T(Topmost
             ? "窗口置顶：开（点一下取消）"
-            : "窗口置顶：关（点一下让声渊盖在别的软件上面）";
+            : "窗口置顶：关（点一下让声渊盖在别的软件上面）");
     }
     // 设置图标不跟置顶状态走（以前错用了 Topmost，导致置顶时亮的是齿轮而不是图钉）
     private void SyncSettingsButton() =>
@@ -4182,13 +4218,13 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         if (double.TryParse(Environment.GetEnvironmentVariable("SV_GLASS"), out double forced)) glass = forced;
         double radius = _store.Radius > 0 ? _store.Radius : SurfaceTheme.DefaultRadius;
         if (double.TryParse(Environment.GetEnvironmentVariable("SV_RADIUS"), out double forcedR)) radius = forcedR;
-        SurfaceTheme.Apply(glass, radius);
+        SurfaceTheme.Apply(glass, radius, _store.PillStyle);
     }
 
     private void SyncTogglePills()
     {
         DepthPill.Style = (Style)FindResource(_deep ? "ClickPillOn" : "ClickPill");
-        DepthText.Foreground = _deep ? (Brush)FindResource("TextPrimary") : (Brush)FindResource("TextSecondary");
+        DepthText.SetResourceReference(TextBlock.ForegroundProperty, _deep ? "TextPrimary" : "TextSecondary");
 
         if (LoopPill is not null && LoopIcon is not null)
         {

@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:services="clr-namespace:SoundVault.App.Services"
+        xmlns:controls="clr-namespace:SoundVault.App.Controls"
         Title="声渊 · 设置" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Width="760" Height="640" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" ResizeMode="NoResize"
@@ -288,22 +289,6 @@
                 <TextBlock Text="常驻" Style="{StaticResource CardTitle}"/>
                 <CheckBox x:Name="TrayBox" Content="托盘常驻（关窗后留在右下角）" Style="{StaticResource Check}"/>
                 <CheckBox x:Name="AutostartBox" Content="开机自启（最小化到托盘）" Style="{StaticResource Check}"/>
-                <TextBlock Text="全局快捷键" Style="{StaticResource CardTitle}" Margin="0,8"/>
-                <!-- 一行多控件：动作簇模板（规范 §6.1）——输入框靠左，两个按钮成簇跟在后面 -->
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="HotKeyBox" Grid.Column="0" Width="128" Height="28" Padding="8,0"
-                             VerticalContentAlignment="Center" IsReadOnly="True" Text="Ctrl+Alt+S"
-                             ToolTip="点「录制」后按下想要的组合键"/>
-                    <Button x:Name="HotKeyRecBtn" Grid.Column="1" Style="{StaticResource BtnGhost}" Content="录制"
-                            Margin="8,0,0,0" Click="HotKeyRec_Click"/>
-                    <Button Grid.Column="2" Style="{StaticResource BtnGhost}" Content="恢复默认"
-                            Margin="8,0,0,0" Click="HotKeyReset_Click"/>
-                </Grid>
 
             </StackPanel>
         </Border>
@@ -314,10 +299,13 @@
                             <Border Style="{StaticResource Card}">
                                 <StackPanel>
                                     <TextBlock Text="主色" Style="{StaticResource CardTitle}"/>
-                                    <TextBlock Text="选一个预设，或者填一个 HEX。强调色、播放头、标签、选中态都会跟着变。"
+                                    <TextBlock Text="选一个预设、拖动调色盘，或填一个 HEX。强调色、播放头、标签、选中态都会跟着变。"
                                                Style="{StaticResource Hint}"/>
 
                                     <WrapPanel x:Name="PresetRow" Orientation="Horizontal" Margin="0,8,0,0"/>
+                                    <controls:HsvColorPicker x:Name="AccentPicker" Height="160" Margin="0,8,0,0"
+                                                             AutomationProperties.Name="主题色调色盘"
+                                                             ToolTip="拖动上方调整饱和度与明度；拖动或滚轮调整下方色相条"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                         <Border Width="96" Height="28" CornerRadius="{DynamicResource R6}" Background="{DynamicResource SearchBg}"
                                                 BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" Padding="8,0">
@@ -415,6 +403,31 @@
                                         <TextBlock x:Name="RadiusText" Grid.Column="2" FontSize="{DynamicResource FontSide}" VerticalAlignment="Center"
                                                    HorizontalAlignment="Right" Foreground="{DynamicResource TextTertiary}"/>
                                     </Grid>
+
+                                    <TextBlock Text="胶囊样式" FontSize="{DynamicResource FontSide}" Margin="0,8,0,0"
+                                               Foreground="{DynamicResource TextSecondary}"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border x:Name="PillFlat" Style="{StaticResource Btn}" Tag="flat" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="平面" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                        <Border x:Name="PillBevel" Style="{StaticResource Btn}" Tag="bevel" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="微光斜角" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                        <Border x:Name="PillKeycap" Style="{StaticResource Btn}" Tag="keycap" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="硬件键帽" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <Border x:Name="PillGlass" Style="{StaticResource Btn}" Tag="glass" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="浮雕玻璃" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                        <Border x:Name="PillTactile" Style="{StaticResource Btn}" Tag="tactile" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="凹凸开关" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                        <Border x:Name="PillMetal" Style="{StaticResource Btn}" Tag="metal" MouseLeftButtonDown="PillStyle_Click">
+                                            <TextBlock Text="金属微弧" Style="{StaticResource BtnText}"/>
+                                        </Border>
+                                    </StackPanel>
 
                                     <TextBlock Text="往左更透（能看见背景光），往右更实（字更清楚）。" Style="{StaticResource Hint}"/>
 
@@ -808,7 +821,7 @@
                                               Content="启用自动同步（启动时自动拉取，变动与关闭时自动推送）"/>
                                     <CheckBox x:Name="SyncOrganizeBox" Style="{StaticResource Check}" Margin="0,8,0,0"
                                               Click="SyncOptionChanged_Click"
-                                              Content="库、群组、收藏与评分（organize.json）"/>
+                                              Content="库、类别、收藏与评分（organize.json）"/>
                                     <CheckBox x:Name="SyncTagsBox" Style="{StaticResource Check}" Margin="0,8,0,0"
                                               Click="SyncOptionChanged_Click"
                                               Content="标签、已保存搜索与手动元数据（tags.json）"/>
@@ -921,7 +934,7 @@
                                     <TextBlock Text="声渊 SounDrawde" Style="{StaticResource CardTitle}" FontSize="{DynamicResource FontCard}"/>
                                     <TextBlock Text="本地音效库管理器。只给音效建索引，不移动、不复制、不修改你的文件。"
                                                Style="{StaticResource Hint}"/>
-                                    <TextBlock Text="评分、标签、群组存在 store.json；波形与元信息存在 index.db，删了会自动重建。"
+                                    <TextBlock Text="评分、标签、类别存在 store.json；波形与元信息存在 index.db，删了会自动重建。"
                                                Style="{StaticResource Hint}"/>
                                     <TextBlock Text="遇到问题先看日志，或用「数据与日志」里的导出诊断包。" Style="{StaticResource Hint}"/>
                                     <Border Height="1" Background="{DynamicResource Divider}" Margin="0,8,0,0"/>

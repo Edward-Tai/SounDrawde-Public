@@ -131,6 +131,7 @@ public sealed class AssetListHeader : UserControl
             Child = gearIcon
         };
         _settingsBtn.SetResourceReference(Border.CornerRadiusProperty, "R6");
+        System.Windows.Automation.AutomationProperties.SetName(_settingsBtn, Lang.T("列表字段设置"));
         _settingsBtn.MouseEnter += (_, _) => _settingsBtn.SetResourceReference(Border.BackgroundProperty, "HoverBg");
         _settingsBtn.MouseLeave += (_, _) => _settingsBtn.Background = Brushes.Transparent;
         _settingsBtn.MouseLeftButtonDown += (_, e) =>
@@ -238,6 +239,7 @@ public sealed class AssetListHeader : UserControl
             Tag = col.Id
         };
         cell.SetResourceReference(Border.BorderBrushProperty, "Divider");
+        System.Windows.Automation.AutomationProperties.SetName(cell, Lang.T(meta.Title));
 
         cell.MouseEnter += (_, _) => cell.SetResourceReference(Border.BackgroundProperty, "HoverBg");
         cell.MouseLeave += (_, _) => cell.Background = Brushes.Transparent;
@@ -279,6 +281,7 @@ public sealed class AssetListHeader : UserControl
         var titleTb = new TextBlock
         {
             Text = Lang.T(meta.Title),
+            ToolTip = Lang.T(meta.Title),
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = meta.AlignRight ? HorizontalAlignment.Right : HorizontalAlignment.Left

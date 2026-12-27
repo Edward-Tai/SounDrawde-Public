@@ -28,7 +28,12 @@ public partial class MainWindow
 
     private void SideTab_Click(object sender, RoutedEventArgs e)
     {
-        _keyZone = KeyZone.Sidebar;
+        if (_suppressSideTabClick)
+        {
+            _suppressSideTabClick = false;
+            return;
+        }
+        SetKeyZone(KeyZone.Sidebar);
         string pane =
             ReferenceEquals(sender, SideGroupTab) ? "groups" :
             ReferenceEquals(sender, SideUcsTab) ? "ucs" :
@@ -66,7 +71,10 @@ public partial class MainWindow
         if (SideBottomAction is not null)
         {
             SideBottomAction.Visibility = ucs ? Visibility.Collapsed : Visibility.Visible;
-            SideBottomActionText.Text = nav ? "＋ 拖入文件夹新建库" : groups ? "＋ 新建群组" : "＋ 新建收藏夹";
+            string bottomText = nav ? "＋ 拖入文件夹新建库" : groups ? "＋ 新建类别" : "＋ 新建收藏夹";
+            string bottomName = nav ? "拖入文件夹新建库" : groups ? "新建类别" : "新建收藏夹";
+            Lang.SetText(SideBottomActionText, bottomText);
+            System.Windows.Automation.AutomationProperties.SetName(SideBottomAction, Lang.T(bottomName));
         }
 
         if (SideNavTab is not null) SideNavTab.Tag = nav ? "on" : "off";
@@ -126,7 +134,7 @@ public partial class MainWindow
     private void ShowGroupsLanding()
     {
         if (!BeginView("groups-landing")) return;
-        EnsureActiveTabForContent("群组");
+        EnsureActiveTabForContent("类别");
 
         ClearSearch();
 
@@ -137,8 +145,8 @@ public partial class MainWindow
         _globalScope = true;
         _viewLibRoot = "*";
 
-        ContentTitle.Text = "群组";
-        ShowCrumbs(new List<(string Label, FolderItem? Target, Action? Act)> { ("群组", null, () => ShowGroupsLanding()) });
+        ContentTitle.Text = Lang.T("类别");
+        ShowCrumbs(new List<(string Label, FolderItem? Target, Action? Act)> { (Lang.T("类别"), null, () => ShowGroupsLanding()) });
         ApplyContentLayout(false, true);
 
         _all.Clear();
@@ -156,17 +164,15 @@ public partial class MainWindow
                 Name = col.Name,
                 Path = "coll:" + col.Id,
                 FileCount = CollectionTotalCount(col),
-                ThumbBrush = string.IsNullOrEmpty(col.Color)
-                    ? (System.Windows.Media.Brush)FindResource("Accent")
-                    : new System.Windows.Media.SolidColorBrush(ParseHexColor(col.Color) ?? System.Windows.Media.Colors.SlateGray)
+                ThumbBrush = BrushOf(col.Color, (System.Windows.Media.Brush)FindResource("Accent"))
             });
         }
 
-        ContentStat.Text = _subFolders.Count == 0 ? "还没有群组" : $"{_subFolders.Count} 个群组";
+        ContentStat.Text = _subFolders.Count == 0 ? Lang.T("还没有类别") : $"{_subFolders.Count} {Lang.T("个类别")}";
 
         if (_subFolders.Count == 0)
-            ShowEmptyView("还没有群组", "右键音效 →「新建群组并加入」，或者在这里右键新建一个群组。", "\uE8B7",
-                              "新建群组", () => CreateNewCollection());
+            ShowEmptyView("还没有类别", "右键音效 →「新建类别并加入」，或者在这里右键新建一个类别。", "\uE8B7",
+                              "新建类别", () => CreateNewCollection());
         else
             HideEmptyViews();
     }
@@ -337,10 +343,10 @@ public partial class MainWindow
 
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
 
-        var newCol = new MenuItem { Header = "新建群组并加入…" };
+        var newCol = new MenuItem { Header = "新建类别并加入…" };
         newCol.Click += (_, _) =>
         {
-            var name = InputDialog.Ask(this, "新建群组", "群组名称", node.Name);
+            var name = InputDialog.Ask(this, "新建类别", "类别名称", node.Name);
             if (string.IsNullOrWhiteSpace(name)) return;
 
             var col = new Collection { Name = name.Trim() };
@@ -385,7 +391,7 @@ public partial class MainWindow
         RefreshCollections();
 
         Services.Log.Info("群组", "整文件夹 join → 子群组（动态挂载）「" + folderName + "」 父=「" + col.Name + "」 dir=" + node.Path);
-        ShowToast("已作为子群组加入「" + col.Name + "」：" + folderName);
+        ShowToast("已作为子类别加入「" + col.Name + "」：" + folderName);
     }
 
     // ── 文件夹 / 群组颜色（v1.0.4.2：左栏圆点与中间卡片必须同源）────────────
@@ -1043,8 +1049,8 @@ public partial class MainWindow
             var first = folderAsks[0];
             string folderName = System.IO.Path.GetFileName(first.Folder.TrimEnd('\\', '/'));
 
-            bool ok = Dialogs.MessageDialog.Confirm(this, "从群组中移除",
-                $"选中的音效来自群组挂的文件夹「{folderName}」。\n\n" +
+            bool ok = Dialogs.MessageDialog.Confirm(this, "从类别中移除",
+                $"选中的音效来自类别挂的文件夹「{folderName}」。\n\n" +
                 $"要把整个文件夹从「{GroupChainLabel(first.Col)}」里移除吗？（只解除关联，不删除磁盘上的文件）",
                 "移除文件夹", "取消");
 
@@ -1067,7 +1073,7 @@ public partial class MainWindow
         if (handled == 0)
         {
             Services.Log.Info("群组", $"移除未生效：{fileList.Count} 条没有匹配到任何群组条目");
-            ShowToast("没有可移除的群组条目");
+            ShowToast("没有可移除的类别条目");
             return;
         }
 
@@ -1123,7 +1129,7 @@ public partial class MainWindow
         if (removed == 0)
         {
             Services.Log.Info("群组", $"移除未生效：{fileList.Count} 条本来就不在群组「{col.Name}」里");
-            ShowToast("这一条不在这个群组里");
+            ShowToast("这一条不在这个类别里");
             return;
         }
 

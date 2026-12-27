@@ -68,7 +68,7 @@ public partial class MainWindow
         DetailDuration.Text = FormatDuration(item.DurationMs);
         DetailRate.Text = item.SampleRate > 0 ? $"{item.SampleRate / 1000.0:0.#} kHz" : "—";
         DetailBits.Text = item.Bits > 0 ? $"{item.Bits} bit" : "—";
-        DetailChannels.Text = item.Channels switch { 1 => "单声道", 2 => "立体声", > 2 => $"{item.Channels} 声道", _ => "—" };
+        DetailChannels.Text = item.Channels switch { 1 => Services.Lang.T("单声道"), 2 => Services.Lang.T("立体声"), > 2 => $"{item.Channels} {Services.Lang.T("声道")}", _ => "—" };
         DetailSize.Text = item.SizeBytes > 0 ? FormatSizeBytes(item.SizeBytes) : FormatSize(item.FilePath);
         UpdateDetailAcousticUi(item);
 
@@ -165,22 +165,16 @@ public partial class MainWindow
 
     private void UpdatePlayerHeader(AssetItem? item)
     {
-        if (PlayerLabel is null || PlayerMeta is null) return;
+        if (PlayerLabel is null) return;
+        PlayerLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
         if (item is null)
         {
             PlayerLabel.Text = Services.Lang.T("选一个音效即可查看波形并试听");
-            PlayerMeta.Text = "";
             if (PlayerSelText is not null) PlayerSelText.Visibility = Visibility.Collapsed;
             return;
         }
 
         PlayerLabel.Text = item.DisplayName;
-        var parts = new List<string>(4);
-        if (!string.IsNullOrEmpty(item.Extension)) parts.Add(item.Extension.TrimStart('.').ToUpperInvariant());
-        if (item.SampleRate > 0) parts.Add($"{item.SampleRate:N0} Hz");
-        if (item.Bits > 0) parts.Add($"{item.Bits} bit");
-        if (item.Channels > 0) parts.Add($"{item.Channels} ch");
-        PlayerMeta.Text = string.Join(" / ", parts);
 
         if (!ReferenceEquals(_nowPlaying, item) || !_audio.IsPlaying)
             PlayerTime.Text = $"00:00.00 / {Fmt(item.DurationMs)}";
@@ -235,7 +229,7 @@ public partial class MainWindow
 
     private void UpdateFavButton(AssetItem item)
     {
-        DetailFavText.Text = item.IsFavorite ? "已收藏" : "收藏";
+        DetailFavText.Text = Services.Lang.T(item.IsFavorite ? "已收藏" : "收藏");
         DetailFavText.SetResourceReference(TextBlock.ForegroundProperty, item.IsFavorite ? "Accent" : "TextSecondary");
     }
 

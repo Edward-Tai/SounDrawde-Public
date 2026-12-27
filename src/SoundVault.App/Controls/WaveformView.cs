@@ -97,7 +97,8 @@ public sealed class WaveformView : FrameworkElement
         if (frac >= 0 && PlayedBrush is { } played)
         {
             double headX = Math.Clamp(frac, 0, 1) * w;
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, headX, h)));
+            _playClip.Rect = new Rect(0, 0, headX, h);
+            dc.PushClip(_playClip);
             dc.DrawGeometry(played, null, _bars);
             dc.Pop();
         }
@@ -117,12 +118,15 @@ public sealed class WaveformView : FrameworkElement
         {
             dc.DrawRectangle(PlayheadBrush, null, new Rect(cx0 - 0.9, 0, 1.8, h));
             _tri ??= BuildTriangle();
-            dc.PushTransform(new TranslateTransform(cx0, 0));
+            _headShift.X = cx0;
+            dc.PushTransform(_headShift);
             dc.DrawGeometry(PlayheadBrush, null, _tri);
             dc.Pop();
         }
     }
 
+    private readonly RectangleGeometry _playClip = new();
+    private readonly TranslateTransform _headShift = new();
     private Geometry? _tri;
     private static Geometry BuildTriangle()
     {

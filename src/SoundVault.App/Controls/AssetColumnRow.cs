@@ -213,54 +213,103 @@ public sealed class AssetColumnRow : UserControl
         return BuildTextCell(col.Id, meta);
     }
 
+    private static readonly Style NameWrapStyle = BuildNameWrapStyle();
+    private static readonly Style AiTagVisStyle = BuildVisibilityStyle(nameof(AssetItem.HasAiTagText), showWhenTrue: false, Visibility.Collapsed);
+    private static readonly Style RelTagVisStyle = BuildVisibilityStyle(nameof(AssetItem.HasRelatedBadge), showWhenTrue: false, Visibility.Collapsed);
+    private static readonly Style MissingBadgeVisStyle = BuildMissingBadgeStyle();
+
+    private static Style BuildNameWrapStyle()
+    {
+        var st = new Style(typeof(Border));
+        st.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 0, 8, 0)));
+        var aiTrig = new DataTrigger { Binding = new Binding(nameof(AssetItem.HasAiTagText)), Value = true };
+        aiTrig.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 2, 8, 2)));
+        var relTrig = new DataTrigger { Binding = new Binding(nameof(AssetItem.HasRelatedBadge)), Value = true };
+        relTrig.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 2, 8, 2)));
+        st.Triggers.Add(aiTrig);
+        st.Triggers.Add(relTrig);
+        st.Seal();
+        return st;
+    }
+
+    private static Style BuildVisibilityStyle(string flagProp, bool showWhenTrue, Visibility altVis)
+    {
+        var st = new Style(typeof(TextBlock));
+        var trig = new DataTrigger { Binding = new Binding(flagProp), Value = showWhenTrue };
+        trig.Setters.Add(new Setter(VisibilityProperty, altVis));
+        st.Triggers.Add(trig);
+        st.Seal();
+        return st;
+    }
+
+    private static Style BuildMissingBadgeStyle()
+    {
+        var st = new Style(typeof(Border));
+        st.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+        var trig = new DataTrigger { Binding = new Binding(nameof(AssetItem.IsMissing)), Value = true };
+        trig.Setters.Add(new Setter(VisibilityProperty, Visibility.Visible));
+        st.Triggers.Add(trig);
+        st.Seal();
+        return st;
+    }
+
     private FrameworkElement BuildNameCell()
     {
         var wrap = new Border
         {
-            Background = Brushes.Transparent
+            Background = Brushes.Transparent,
+            Style = NameWrapStyle
         };
-        var wrapStyle = new Style(typeof(Border));
-        wrapStyle.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 0, 8, 0)));
-        var aiTrig = new DataTrigger
-        {
-            Binding = new Binding(nameof(AssetItem.HasAiTagText)),
-            Value = true
-        };
-        aiTrig.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 2, 8, 2)));
-        var relTrig = new DataTrigger
-        {
-            Binding = new Binding(nameof(AssetItem.HasRelatedBadge)),
-            Value = true
-        };
-        relTrig.Setters.Add(new Setter(Border.PaddingProperty, new Thickness(8, 2, 8, 2)));
-        wrapStyle.Triggers.Add(aiTrig);
-        wrapStyle.Triggers.Add(relTrig);
-        wrap.Style = wrapStyle;
 
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
 
+        var titleRow = new Grid();
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
         var title = new TextBlock
         {
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
         };
         title.SetBinding(TextBlock.TextProperty, new Binding(nameof(AssetItem.DisplayName)));
+        title.SetBinding(ToolTipProperty, new Binding(nameof(AssetItem.DisplayName)));
         title.SetResourceReference(TextBlock.FontSizeProperty, "FontList");
         title.SetResourceReference(TextBlock.FontWeightProperty, "AssetNameFontWeight");
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
-        stack.Children.Add(title);
+        Grid.SetColumn(title, 0);
+        titleRow.Children.Add(title);
+
+        var missingText = new TextBlock { FontWeight = FontWeights.SemiBold };
+        missingText.SetBinding(TextBlock.TextProperty, new Binding(nameof(AssetItem.MissingBadge)));
+        missingText.SetResourceReference(TextBlock.FontSizeProperty, "FontCardMeta");
+        missingText.SetResourceReference(TextBlock.ForegroundProperty, "OnWarn");
+        var missingBadge = new Border
+        {
+            Padding = new Thickness(6, 1, 6, 1),
+            Margin = new Thickness(6, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Style = MissingBadgeVisStyle,
+            Child = missingText
+        };
+        missingBadge.SetResourceReference(Border.CornerRadiusProperty, "R6");
+        missingBadge.SetResourceReference(Border.BackgroundProperty, "WarnBg");
+        Grid.SetColumn(missingBadge, 1);
+        titleRow.Children.Add(missingBadge);
+
+        stack.Children.Add(titleRow);
 
         // AI 變體時間點／雙模共識／分數與相關提示（若有才顯示第二行；兩欄 Grid 確保省略號有效）
         var badges = new Grid();
         badges.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         badges.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var aiTag = CreateBadgeBlock(nameof(AssetItem.AiTagText), nameof(AssetItem.HasAiTagText), "Accent", marginLeft: 0);
+        var aiTag = CreateBadgeBlock(nameof(AssetItem.AiTagText), AiTagVisStyle, "Accent", marginLeft: 0);
         aiTag.SetResourceReference(TextBlock.FontSizeProperty, "FontListBadge");
-        aiTag.Opacity = 0.72;
         aiTag.SetBinding(ToolTipProperty, new Binding(nameof(AssetItem.AiTagText)));
         Grid.SetColumn(aiTag, 0);
 
-        var relTag = CreateBadgeBlock(nameof(AssetItem.RelatedBadge), nameof(AssetItem.HasRelatedBadge), "TextTertiary", marginLeft: 8);
+        var relTag = CreateBadgeBlock(nameof(AssetItem.RelatedBadge), RelTagVisStyle, "TextTertiary", marginLeft: 8);
         Grid.SetColumn(relTag, 1);
 
         badges.Children.Add(aiTag);
@@ -271,26 +320,17 @@ public sealed class AssetColumnRow : UserControl
         return wrap;
     }
 
-    private static TextBlock CreateBadgeBlock(string textProp, string visFlagProp, string brushKey, double marginLeft)
+    private static TextBlock CreateBadgeBlock(string textProp, Style visStyle, string brushKey, double marginLeft)
     {
         var tb = new TextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
-            Margin = new Thickness(marginLeft, 0, 0, 0)
+            Margin = new Thickness(marginLeft, 0, 0, 0),
+            Style = visStyle
         };
         tb.SetBinding(TextBlock.TextProperty, new Binding(textProp));
         tb.SetResourceReference(TextBlock.FontSizeProperty, "FontListMeta");
         tb.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
-
-        var st = new Style(typeof(TextBlock));
-        var trig = new DataTrigger
-        {
-            Binding = new Binding(visFlagProp),
-            Value = false
-        };
-        trig.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
-        st.Triggers.Add(trig);
-        tb.Style = st;
         return tb;
     }
 
@@ -315,6 +355,7 @@ public sealed class AssetColumnRow : UserControl
         var wv = new WaveformView();
         wv.SetBinding(WaveformView.WaveDataSourceProperty, new Binding(nameof(AssetItem.Wave)));
         wv.SetBinding(WaveformView.PlayheadFractionProperty, new Binding(nameof(AssetItem.Playhead)));
+        wv.SetBinding(WaveformView.CursorFractionProperty, new Binding(nameof(AssetItem.CursorPos)));
         wv.SetResourceReference(WaveformView.WaveBrushProperty, "Wave");
         wv.SetResourceReference(WaveformView.PlayedBrushProperty, "Accent");
         wv.SetResourceReference(WaveformView.PlayheadBrushProperty, "Playhead");
@@ -330,7 +371,7 @@ public sealed class AssetColumnRow : UserControl
         return outer;
     }
 
-    private static FrameworkElement BuildRatingCell()
+    private FrameworkElement BuildRatingCell()
     {
         var wrap = new Border
         {
@@ -346,6 +387,8 @@ public sealed class AssetColumnRow : UserControl
         stars.SetBinding(StarRating.ValueProperty, new Binding(nameof(AssetItem.Rating)));
         stars.SetResourceReference(StarRating.FilledBrushProperty, "Accent");
         stars.SetResourceReference(StarRating.EmptyBrushProperty, "TextTertiary");
+        stars.StarClicked += (s, e) => HostWindow?.Star_Click(s, e);
+        System.Windows.Automation.AutomationProperties.SetName(stars, Lang.T("评分"));
 
         wrap.Child = stars;
         return wrap;
@@ -385,7 +428,7 @@ public sealed class AssetColumnRow : UserControl
         if (colId is "duration" or "channels" or "bits" or "samplerate" or "format" or "size")
             tb.FontFamily = new FontFamily("Consolas, Microsoft YaHei UI");
 
-        if (colId is "folder" or "description" or "tags")
+        if (colId is "folder" or "description" or "tags" or "ucs")
             tb.SetBinding(ToolTipProperty, new Binding(propName));
 
         string fontKey = colId is "folder" or "format" ? "FontDetailSmall" : "FontList";

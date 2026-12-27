@@ -321,7 +321,7 @@ public partial class MainWindow
         if (_suppressSidebar) return;
         if (FavList.SelectedItem is not FavRow row) return;
 
-        _keyZone = KeyZone.Sidebar;
+        SetKeyZone(KeyZone.Sidebar);
 
         void Navigate(bool autoExpand)
         {

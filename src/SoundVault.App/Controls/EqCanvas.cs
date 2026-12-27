@@ -16,6 +16,24 @@ namespace SoundVault.App.Controls;
 /// </summary>
 public sealed class EqCanvas : FrameworkElement
 {
+    private static readonly Typeface UiFace = new("Segoe UI");
+    private static readonly DashStyle Dash23 = CreateFrozenDash(2, 3);
+    private static readonly Pen NodeOutlinePen = CreateFrozenPen(Brushes.White, 1.2);
+
+    private static DashStyle CreateFrozenDash(double a, double b)
+    {
+        var d = new DashStyle(new double[] { a, b }, 0);
+        d.Freeze();
+        return d;
+    }
+
+    private static Pen CreateFrozenPen(Brush b, double t)
+    {
+        var p = new Pen(b, t);
+        p.Freeze();
+        return p;
+    }
+
     private EqEffect? _eq;
     private int _rate = 48000;
 
@@ -58,7 +76,8 @@ public sealed class EqCanvas : FrameworkElement
         dc.DrawRoundedRectangle(bg, null, new Rect(0, 0, w, h), 8, 8);
 
         // 网格：3 条水平（-12 / 0 / +12 dB）+ 竖线（100 / 1k / 10k）
-        var pen = new Pen(grid, 1) { DashStyle = new DashStyle(new double[] { 2, 3 }, 0) };
+        var pen = new Pen(grid, 1) { DashStyle = Dash23 };
+        pen.Freeze();
 
         foreach (var db in new[] { -12.0, 0.0, 12.0 })
         {
@@ -112,20 +131,24 @@ public sealed class EqCanvas : FrameworkElement
         var fillBrush = new SolidColorBrush(((SolidColorBrush)curve).Color) { Opacity = 0.14 };
         fillBrush.Freeze();
         dc.DrawGeometry(fillBrush, null, fill);
-        dc.DrawGeometry(null, new Pen(curve, 1.6), geo);
+        var curvePen = new Pen(curve, 1.6);
+        curvePen.Freeze();
+        dc.DrawGeometry(null, curvePen, geo);
+
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         // 低切 / 高切：画一条竖线 + 小三角
-        DrawEdgeHandle(dc, _eq.HpHz > 0, _eq.HpHz <= 0 ? 40 : _eq.HpHz, w, h, curve, text, true);
-        DrawEdgeHandle(dc, _eq.LpHz > 0, _eq.LpHz <= 0 ? 16000 : _eq.LpHz, w, h, curve, text, false);
+        DrawEdgeHandle(dc, _eq.HpHz > 0, _eq.HpHz <= 0 ? 40 : _eq.HpHz, w, h, curve, text, true, dpi);
+        DrawEdgeHandle(dc, _eq.LpHz > 0, _eq.LpHz <= 0 ? 16000 : _eq.LpHz, w, h, curve, text, false, dpi);
 
         // 三个可拖节点：低架 / 峰值1 / 峰值2 / 高架
-        DrawNode(dc, HzToX(_eq.LowFreq, w), DbToY(_eq.LowGainDb, h), _eq.LowGainDb, curve, "LS");
-        DrawNode(dc, HzToX(_eq.P1Freq, w), DbToY(_eq.P1GainDb, h), _eq.P1GainDb, curve, "1");
-        DrawNode(dc, HzToX(_eq.P2Freq, w), DbToY(_eq.P2GainDb, h), _eq.P2GainDb, curve, "2");
-        DrawNode(dc, HzToX(_eq.HighFreq, w), DbToY(_eq.HighGainDb, h), _eq.HighGainDb, curve, "HS");
+        DrawNode(dc, HzToX(_eq.LowFreq, w), DbToY(_eq.LowGainDb, h), _eq.LowGainDb, curve, "LS", dpi);
+        DrawNode(dc, HzToX(_eq.P1Freq, w), DbToY(_eq.P1GainDb, h), _eq.P1GainDb, curve, "1", dpi);
+        DrawNode(dc, HzToX(_eq.P2Freq, w), DbToY(_eq.P2GainDb, h), _eq.P2GainDb, curve, "2", dpi);
+        DrawNode(dc, HzToX(_eq.HighFreq, w), DbToY(_eq.HighGainDb, h), _eq.HighGainDb, curve, "HS", dpi);
     }
 
-    private void DrawNode(DrawingContext dc, double x, double y, double gain, Brush accent, string label)
+    private void DrawNode(DrawingContext dc, double x, double y, double gain, Brush accent, string label, double dpi)
     {
         var fill = new SolidColorBrush(((SolidColorBrush)accent).Color)
         {
@@ -133,27 +156,28 @@ public sealed class EqCanvas : FrameworkElement
         };
         fill.Freeze();
 
-        dc.DrawEllipse(fill, new Pen(Brushes.White, 1.2), new Point(x, y), 5.5, 5.5);
+        dc.DrawEllipse(fill, NodeOutlinePen, new Point(x, y), 5.5, 5.5);
 
         var ft = new FormattedText(label, System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 8, Brushes.White, 1.0);
+            FlowDirection.LeftToRight, UiFace, 8, Brushes.White, dpi);
         dc.DrawText(ft, new Point(x - ft.Width / 2, y - 15));
     }
 
     private void DrawEdgeHandle(DrawingContext dc, bool on, double hz, double w, double h,
-        Brush accent, Brush text, bool left)
+        Brush accent, Brush text, bool left, double dpi)
     {
         double x = HzToX(hz, w);
         var pen = new Pen(accent, on ? 1.2 : 0.8)
         {
             DashStyle = on ? DashStyles.Solid : DashStyles.Dash
         };
+        pen.Freeze();
 
         dc.DrawLine(pen, new Point(x, 0), new Point(x, h));
 
-        var label = left ? (on ? "HP" : "HP 关") : (on ? "LP" : "LP 关");
+        var label = left ? (on ? "HP" : Services.Lang.T("HP 关")) : (on ? "LP" : Services.Lang.T("LP 关"));
         var ft = new FormattedText(label, System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 8.5, text, 1.0);
+            FlowDirection.LeftToRight, UiFace, 8.5, text, dpi);
 
         double tx = left ? Math.Min(x + 3, w - ft.Width - 2) : Math.Max(x - ft.Width - 3, 2);
         dc.DrawText(ft, new Point(tx, h - 13));
@@ -203,6 +227,14 @@ public sealed class EqCanvas : FrameworkElement
             _drag = -1;
             Changed?.Invoke();          // 松手才通知外面重渲 + 保存
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_drag < 0) return;
+        _drag = -1;
+        Changed?.Invoke();
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

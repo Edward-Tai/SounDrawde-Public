@@ -79,6 +79,7 @@ public static class AccentTheme
         res["SearchHitBg"] = Solid(hitBase, IsDarkSkin ? (byte)0x28 : (byte)0x24);
         res["SearchHitHoverBg"] = Solid(hitBase, IsDarkSkin ? (byte)0x3C : (byte)0x38);
         res["SearchHitBorder"] = Solid(hitBase, IsDarkSkin ? (byte)0xB8 : (byte)0xCC);
+        SurfaceTheme.RefreshPillStyle();
     }
 
     /// <summary>判斷主色是否落在琥珀／黃橘色系（HSV Hue 20°~68° 且飽和度 ≥ 0.35）。</summary>

@@ -34,7 +34,7 @@ public partial class UpdateDialog : Window
             : "这份声渊无法自动更新，请到下载页取得安装档。");
         if (!_canInstall)
         {
-            UpdateBtn.Content = "打开下载页";
+            UpdateBtn.Content = Lang.T("打开下载页");
             UpdateBtn.IsEnabled = IsWebPage(info.Url);
         }
 

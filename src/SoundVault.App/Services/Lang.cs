@@ -212,6 +212,21 @@ public static class Lang
         return map;
     }
 
+    /// <summary>
+    /// 本工具以簡體中文原文為 key，僅含 CJK 漢字的字串才需要由 Lang.ApplyTo 記錄與翻譯；
+    /// 避免把 XAML 預設的純數值／圖示（如 "85%"、"100%"、"\uE767"）記為原文並在後續覆寫動態狀態。
+    /// </summary>
+    internal static bool NeedsTranslation(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        foreach (char c in text)
+        {
+            if (c is (>= '\u3400' and <= '\u9FFF') or (>= '\uF900' and <= '\uFAFF'))
+                return true;
+        }
+        return false;
+    }
+
     private static bool TranslateStringProperty(
         DependencyObject obj,
         DependencyProperty dp,
@@ -226,6 +241,7 @@ public static class Lang
 
             if (!table.TryGetValue(obj, out var zh))
             {
+                if (!NeedsTranslation(current)) return false;
                 zh = current;
                 table.Add(obj, zh);
             }
@@ -327,6 +343,8 @@ public static class Lang
             ("冲突", "衝突"), ("缓冲", "緩衝"), ("冲击", "衝擊"),
             ("导致", "導致"), ("占用", "佔用"), ("占比", "佔比"), ("独占", "獨佔"),
             ("多余", "多餘"), ("剩余", "剩餘"),
+            ("原文件", "原檔案"), ("文件不在了", "檔案已不存在"), ("归档", "封存"),
+            ("对比", "對比"), ("存为", "存為"), ("软饱和", "軟飽和"), ("硬削波", "硬削波"),
             ("索引库", "索引庫"), ("素材库", "素材庫"), ("音效库", "音效庫"), ("效果库", "效果庫"),
 
             // 台灣常用軟體／音訊詞彙
@@ -384,13 +402,13 @@ public static class Lang
             ("最佳段", "最佳段"),
             ("全部音档", "全部音檔"),
             ("正在载入全部音档…", "正在載入全部音檔…"),
-            ("载入期间可以先浏览左侧目录、收藏或群组。", "載入期間可以先瀏覽左側目錄、收藏或群組。"),
+            ("载入期间可以先浏览左侧目录、收藏或类别。", "載入期間可以先瀏覽左側目錄、收藏或類別。"),
             ("正在载入…", "正在載入…"),
             ("正在准备搜索…", "正在準備搜尋…"),
             ("目前还没有公开发布的版本", "目前還沒有公開發布的版本"),
             ("首次搜索需要先载入全部音档，完成后会自动列出结果。", "首次搜尋需要先載入全部音檔，完成後會自動列出結果。"),
             ("目前无选取任何库", "目前無選取任何庫"),
-            ("点选左侧目录、收藏、群组或 UCS 中的任意项目，即可开启新分页浏览。", "點選左側目錄、收藏、群組或 UCS 中的任意項目，即可開啟新分頁瀏覽。"),
+            ("点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。", "點選左側目錄、收藏、類別或 UCS 中的任意項目，即可開啟新分頁瀏覽。"),
             ("拖动调整播放区高度，双击恢复", "拖動調整播放區高度，雙擊恢復"),
             ("向量", "向量"),
             ("关键字", "關鍵字"),
@@ -455,6 +473,7 @@ public static class Lang
             ("语义", "語意"),
             ("智能", "智慧"),
             ("群组", "群組"),
+            ("类别", "類別"),
             ("赞赏", "贊助"),
             ("帮助", "說明"),
             ("关于", "關於"),
@@ -751,24 +770,44 @@ public static class Lang
         ["添加到声渊"] = "Add to SounDrawde",
         ["声渊 · 设置"] = "SounDrawde · Settings",
         ["关于"] = "About",
+        ["胶囊样式"] = "Pill style",
+        ["平面"] = "Flat",
+        ["微光斜角"] = "Soft Bevel",
+        ["硬件键帽"] = "Keycap",
+        ["浮雕玻璃"] = "Glass",
+        ["凹凸开关"] = "Tactile",
+        ["金属微弧"] = "Studio Metal",
         ["搜索音效、标签、拼音首字母…"] = "Search sounds, tags, pinyin…",
         ["全部音效"] = "All sounds",
         ["全部音档"] = "All files",
         ["正在载入全部音档…"] = "Loading all files…",
-        ["载入期间可以先浏览左侧目录、收藏或群组。"] = "You can browse folders, favorites, or groups while this loads.",
+        ["载入期间可以先浏览左侧目录、收藏或类别。"] = "You can browse folders, favorites, or categories while this loads.",
         ["正在载入…"] = "Loading…",
         ["正在准备搜索…"] = "Preparing search…",
         ["目前还没有公开发布的版本"] = "No public release is available yet.",
         ["首次搜索需要先载入全部音档，完成后会自动列出结果。"] = "The first search loads all files. Results will appear automatically.",
         ["目前无选取任何库"] = "No library selected",
-        ["点选左侧目录、收藏、群组或 UCS 中的任意项目，即可开启新分页浏览。"] = "Select any item from Directory, Favorites, Groups, or UCS to open a new tab.",
+        ["点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。"] = "Select any item from Directory, Favorites, Categories, or UCS to open a new tab.",
         ["拖动调整播放区高度，双击恢复"] = "Drag to resize player area, double-click to reset",
         ["收藏"] = "Favorites",
         ["最近导入"] = "Recently added",
         ["标签"] = "Tags",
         ["最近播放"] = "Recently played",
         ["智能文件夹"] = "Smart folders",
-        ["群组"] = "Collections",
+        ["类别"] = "Categories",
+        ["＋ 新建类别"] = "+ New category",
+        ["还没有类别"] = "No categories yet",
+        ["新建类别"] = "New category",
+        ["类别：自定义整理，把音效或整个文件夹归成一类"] = "Categories: organize sounds or folders into custom categories",
+        ["扫描文件夹失败"] = "Failed to scan folder",
+        ["拖入文件夹新建库"] = "Drop folder to add library",
+        ["新建收藏夹"] = "New favorite folder",
+        ["＋ 新建收藏夹"] = "+ New favorite folder",
+        ["评分：点第几颗就是几星，再点同一颗取消"] = "Rating: click a star to rate, click again to clear",
+        ["开启深度"] = "Turn on Deep mode",
+        ["清空搜索"] = "Clear search",
+        ["清除 UCS 过滤"] = "Clear UCS filter",
+        ["列表字段设置"] = "List column settings",
         ["库"] = "Libraries",
         ["素材文件夹"] = "Library folder",
         ["＋ 拖入文件夹新建库"] = "+ Drop a folder",
@@ -955,7 +994,7 @@ public static class Lang
         ["素材包"] = "Pack",
         ["快捷入口"] = "Quick access",
         ["搜索后点「保存搜索」"] = "Save a search from the box",
-        ["选中音效后右键「添加到群组」"] = "Right-click a sound to add to a collection",
+        ["选中音效或整个文件夹，右键「添加到类别」"] = "Right-click a sound or folder to add to a category",
         ["音效"] = "Sounds",
         ["把素材包文件夹拖到左边"] = "Drop a sound pack folder here",
         ["声渊会递归扫描其中的音频文件、建立波形与索引。"] = "SounDrawde scans it recursively and builds waveforms.",
@@ -1055,5 +1094,37 @@ public static class Lang
         ["至少保留一列显示"] = "Keep at least one visible column",
         ["拖动调整标题栏高度，双击恢复默认"] = "Drag to resize header height, double-click to reset",
         ["极紧"] = "Compact+",
+        ["无法播放："] = "Cannot play: ",
+        ["无法解码这个文件"] = "Unable to decode this file",
+        ["点击定位｜拖动框选片段｜拉边缘微调｜拖出选区进 DAW｜Ctrl+滚轮缩放｜右键清除选区"] = "Click to seek | Drag to select | Drag edges to trim | Drag out to DAW | Ctrl+Wheel to zoom | Right-click to clear",
+        ["最大化"] = "Maximize",
+        ["还原"] = "Restore",
+        ["最大化窗口"] = "Maximize window",
+        ["还原窗口"] = "Restore window",
+        ["窗口置顶：开（点一下取消）"] = "Always on top: On (click to turn off)",
+        ["窗口置顶：关（点一下让声渊盖在别的软件上面）"] = "Always on top: Off (click to keep SounDrawde above other apps)",
+        ["展开左栏（Ctrl+B）"] = "Show sidebar (Ctrl+B)",
+        ["收起左栏（Ctrl+B）"] = "Hide sidebar (Ctrl+B)",
+        ["展开左侧栏"] = "Show left sidebar",
+        ["收起左侧栏"] = "Hide left sidebar",
+        ["按名字过滤标签…"] = "Filter tags by name…",
+        ["已收藏"] = "Favorited",
+        ["确定将所有快捷键恢复为默认值吗？"] = "Reset all shortcuts to defaults?",
+        ["（空）试听时不做额外处理"] = "(Empty) No extra processing during preview",
+        ["（空）导出时就是原文件"] = "(Empty) Exports original file unchanged",
+        ["存为 A"] = "Save A",
+        ["存为 B"] = "Save B",
+        ["对比"] = "Compare",
+        ["拖出带效果：开"] = "Drag with FX: On",
+        ["拖出带效果：关"] = "Drag with FX: Off",
+        ["（不用预设）"] = "(No preset)",
+        ["（未指定）"] = "(Unspecified)",
+        ["（按文件名）"] = "(From file name)",
+        ["（自定义…）"] = "(Custom…)",
+        ["（只设一级，不细分）"] = "(Category only)",
+        ["UCS 分类"] = "UCS Categories",
+        ["选一个预设、拖动调色盘，或填一个 HEX。强调色、播放头、标签、选中态都会跟着变。"] = "Pick a preset, drag the color palette, or enter a HEX value. Accents, playhead, tags, and selections update live.",
+        ["主题色调色盘"] = "Accent color picker",
+        ["拖动上方调整饱和度与明度；拖动或滚轮调整下方色相条"] = "Drag above for saturation & brightness; drag or scroll the hue bar below",
     };
 }

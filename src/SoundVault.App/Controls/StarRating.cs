@@ -63,7 +63,7 @@ public sealed class StarRating : FrameworkElement
     public StarRating()
     {
         Cursor = Cursors.Hand;
-        ToolTip = "评分：点第几颗就是几星，再点同一颗取消";
+        ToolTip = Services.Lang.T("评分：点第几颗就是几星，再点同一颗取消");
     }
 
     private static Typeface Face => _face ??= new Typeface(new FontFamily("Segoe MDL2 Assets"),

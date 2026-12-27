@@ -15,6 +15,9 @@ namespace SoundVault.App.Controls;
 /// </summary>
 public sealed class Knob : FrameworkElement
 {
+    private static readonly Typeface LabelFace = new("Microsoft YaHei UI");
+    private static readonly Typeface ValueFace = new("Segoe UI");
+
     private double _value;
     private bool _dragging;
     private Point _start;
@@ -76,8 +79,12 @@ public sealed class Knob : FrameworkElement
         var fill = GraphBrush.Get(this, "CardBg", Palette.Neutral);
         var text = GraphBrush.Get(this, "TextSecondary", Palette.Neutral);
 
+        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
         // 底盘
-        dc.DrawEllipse(fill, new Pen(track, 1), new Point(cx, cy), r - 1, r - 1);
+        var trackPen = new Pen(track, 1);
+        trackPen.Freeze();
+        dc.DrawEllipse(fill, trackPen, new Point(cx, cy), r - 1, r - 1);
 
         // 弧：从 -135° 到 +135°
         double t = Normalized();
@@ -85,25 +92,29 @@ public sealed class Knob : FrameworkElement
         double valueA = startA + (endA - startA) * t;
 
         var arcPen = new Pen(track, 2.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        arcPen.Freeze();
         dc.DrawGeometry(null, arcPen, Arc(cx, cy, r - 1, startA, endA));
 
         var valPen = new Pen(accent, 2.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        valPen.Freeze();
         dc.DrawGeometry(null, valPen, Arc(cx, cy, r - 1, startA, valueA));
 
         // 指针
         double rad = valueA * Math.PI / 180;
         var p1 = new Point(cx + Math.Sin(rad) * (r * 0.25), cy - Math.Cos(rad) * (r * 0.25));
         var p2 = new Point(cx + Math.Sin(rad) * (r * 0.78), cy - Math.Cos(rad) * (r * 0.78));
-        dc.DrawLine(new Pen(accent, 2), p1, p2);
+        var needlePen = new Pen(accent, 2);
+        needlePen.Freeze();
+        dc.DrawLine(needlePen, p1, p2);
 
         // 名称（顶行，普通亮度的浅灰）
         var label = new FormattedText(Label, System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface("Microsoft YaHei UI"), 9, text, 1.0);
+            FlowDirection.LeftToRight, LabelFace, 9, text, dpi);
         dc.DrawText(label, new Point((w - label.Width) / 2, 0));
 
         // 数值（底行，强调色，居中）
         var val = new FormattedText(Text, System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 9.5, accent, 1.0);
+            FlowDirection.LeftToRight, ValueFace, 9.5, accent, dpi);
         dc.DrawText(val, new Point((w - val.Width) / 2, h - val.Height));
     }
 
@@ -206,6 +217,14 @@ public sealed class Knob : FrameworkElement
             ReleaseMouseCapture();
             Committed?.Invoke(Value);
         }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_dragging) return;
+        _dragging = false;
+        Committed?.Invoke(Value);
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

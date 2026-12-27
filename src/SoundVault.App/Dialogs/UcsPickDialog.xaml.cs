@@ -40,12 +40,12 @@ public partial class UcsPickDialog : Window
     {
         InitializeComponent();
 
-        TitleText.Text = "选 UCS 分类";
-        OkText.Text = "应用";
+        TitleText.Text = Lang.T("选 UCS 分类");
+        OkText.Text = Lang.T("应用");
 
         _cats = Ucs.Categories
                     .Where(c => c.Id != Ucs.Uncategorized)
-                    .Select(c => new CatRow(c.Id, $"{c.Id}  {c.Cn}"))
+                    .Select(c => new CatRow(c.Id, $"{c.Id}  {Lang.T(c.Cn)}"))
                     .ToList();
 
         RefreshCats("");
@@ -57,9 +57,9 @@ public partial class UcsPickDialog : Window
     {
         var dlg = new UcsPickDialog { Owner = owner };
         if (owner is null || !owner.IsLoaded) dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        dlg.TitleText.Text = title;
-        dlg.BodyText.Text = body;
-        dlg.OkText.Text = okText;
+        dlg.TitleText.Text = Lang.T(title);
+        dlg.BodyText.Text = Lang.T(body);
+        dlg.OkText.Text = Lang.T(okText);
         dlg.ShowDialog();
         return dlg;
     }
@@ -77,7 +77,8 @@ public partial class UcsPickDialog : Window
         var list = string.IsNullOrEmpty(filter)
             ? _cats
             : _cats.Where(c => c.Id.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                               (Ucs.ChineseName(c.Id) ?? "").Contains(filter, StringComparison.OrdinalIgnoreCase))
+                               (Ucs.ChineseName(c.Id) ?? "").Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                               Lang.T(Ucs.ChineseName(c.Id) ?? "").Contains(filter, StringComparison.OrdinalIgnoreCase))
                    .ToList();
 
         CatList.ItemsSource = list;
@@ -93,8 +94,8 @@ public partial class UcsPickDialog : Window
 
         _cat = row;
 
-        var subs = new List<SubRow> { new("", OnlyCatDisplay) };
-        subs.AddRange(Ucs.SubsOf(row.Id).Select(s => new SubRow(s.Name, $"{s.Name}  {s.Cn}")));
+        var subs = new List<SubRow> { new("", Lang.T(OnlyCatDisplay)) };
+        subs.AddRange(Ucs.SubsOf(row.Id).Select(s => new SubRow(s.Name, $"{s.Name}  {Lang.T(s.Cn)}")));
 
         SubList.ItemsSource = subs;
         SubList.SelectedItem = subs.FirstOrDefault(s => string.Equals(s.Name, _sub, StringComparison.OrdinalIgnoreCase)) ?? subs[0];

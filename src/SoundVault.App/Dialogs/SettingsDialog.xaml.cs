@@ -32,55 +32,6 @@ public partial class SettingsDialog : Window
     /// <summary>外观：主色（HEX）、面板强度、圆角、云母。取消时保持原值。</summary>
     public string AccentHex => _accentHex;
     private string _accentHex = "";
-    // ── 全局快捷键录制 ─────────────────────────────────────
-    private bool _recording;
-    private uint _hkMods, _hkVk;
-    private string _hkName = "";
-
-    private bool _hkDisabled;
-    public uint HotKeyMods2 => _hkMods;
-    public uint HotKeyVk2 => _hkVk;
-    public string HotKeyName2 => _hkName;
-    public bool HotKeyDisabled2 => _hkDisabled;
-
-    private void HotKeyRec_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shortcutRecording) CancelShortcutRecording();
-        _recording = true;
-        HotKeyBox.Text = Services.Lang.T("按下组合键…（Esc 取消）");
-        PreviewKeyDown += CaptureKeys;
-        Focus();
-    }
-
-    private void CaptureKeys(object sender, System.Windows.Input.KeyEventArgs e)
-    {
-        e.Handled = true;
-        var key = Services.ShortcutRegistry.NormalizeEffectiveKey(e.Key, e.SystemKey, e.ImeProcessedKey);
-        var mods = Services.ShortcutRegistry.NormalizeModifiers(System.Windows.Input.Keyboard.Modifiers);
-
-        if (key == System.Windows.Input.Key.Escape && mods == System.Windows.Input.ModifierKeys.None)
-        {
-            _recording = false;
-            PreviewKeyDown -= CaptureKeys;
-            HotKeyBox.Text = GlobalHotKeyBoxText();
-            return;
-        }
-        if (Services.ShortcutRegistry.IsPureModifierKey(key)) return;
-
-        if (!TryCommitGlobalHotKey(key, mods)) return;
-        _recording = false;
-        PreviewKeyDown -= CaptureKeys;
-    }
-
-    private void HotKeyReset_Click(object sender, RoutedEventArgs e)
-    {
-        if (_recording)
-        {
-            _recording = false;
-            PreviewKeyDown -= CaptureKeys;
-        }
-        TryCommitGlobalHotKey(System.Windows.Input.Key.S, System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Alt);
-    }
 
     public bool HoverPreviewEnabled => HoverPreviewBox.IsChecked == true;
     public bool UcsBadgeEnabled => UcsBadgeBox.IsChecked == true;
@@ -109,11 +60,14 @@ public partial class SettingsDialog : Window
 
     public double GlassValue => GlassSlider.Value;
     public double RadiusValue => RadiusSlider.Value;
+    public string PillStyleValue => _pillStyle;
     public bool MicaEnabled => MicaBox.IsChecked == true;
 
     private Color _startAccent;
     private double _startGlass;
     private double _startRadius;
+    private string _startPillStyle = SurfaceTheme.DefaultPillStyle;
+    private string _pillStyle = SurfaceTheme.DefaultPillStyle;
     private bool _suppressAccentSync;
 
     private readonly List<string> _recent = new();
@@ -154,6 +108,8 @@ public partial class SettingsDialog : Window
         _startAccent = AccentTheme.Parse(store.Accent) ?? AccentTheme.Base;
         _startGlass = store.Glass > 0 ? store.Glass : SurfaceTheme.Default;
         _startRadius = store.Radius > 0 ? store.Radius : SurfaceTheme.DefaultRadius;
+        _startPillStyle = SurfaceTheme.NormalizePillStyle(store.PillStyle);
+        _pillStyle = _startPillStyle;
 
         BuildPresets();
         _recent.AddRange(store.AccentHistory ?? new List<string>());
@@ -163,13 +119,20 @@ public partial class SettingsDialog : Window
         _suppressAccentSync = true;
         _accentHex = AccentTheme.ToHex(_startAccent);
         HexBox.Text = _accentHex;
+        FillRgbBoxes(_startAccent);
+        AccentPicker.SetColor(_startAccent);
         _suppressAccentSync = false;
-        Swatch.Background = new SolidColorBrush(_startAccent);
+        var startFill = new SolidColorBrush(_startAccent);
+        startFill.Freeze();
+        Swatch.Background = startFill;
+        AccentPicker.ColorChanged += OnPickerColorChanged;
+        AccentPicker.ColorCommitted += OnPickerColorCommitted;
 
         GlassSlider.Value = _startGlass;
         RadiusSlider.Value = _startRadius;
         GlassText.Text = ((int)Math.Round(_startGlass * 100)) + "%";
         RadiusText.Text = _startRadius.ToString("0.00") + "×";
+        UpdatePillStyleButtons();
         MicaBox.IsChecked = store.Mica;
         ScrollAnimBox.IsChecked = store.ScrollAnim;
         HoverPreviewBox.IsChecked = store.HoverPreview;
@@ -179,8 +142,6 @@ public partial class SettingsDialog : Window
         UpdateUiPills();          // 界面尺寸那三组药丸的选中态
         InitFontCombo();          // 界面字体下拉
         InitKnobSens();           // 旋钮灵敏度
-        _hkMods = store.HotKeyMods; _hkVk = store.HotKeyVk; _hkName = store.HotKeyName; _hkDisabled = store.HotKeyDisabled;
-        HotKeyBox.Text = GlobalHotKeyBoxText();
 
         TrayBox.IsChecked = store.TrayEnabled;
         UpdateOnStartBox.IsChecked = store.CheckUpdateOnStart;
@@ -215,7 +176,7 @@ public partial class SettingsDialog : Window
 
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Handled || _recording || _shortcutRecording) return;
+            if (e.Handled || _shortcutRecording) return;
             if (e.Key == Key.Escape) { RevertAndCancel(); }
         };
     }
@@ -467,10 +428,12 @@ public partial class SettingsDialog : Window
         _isDark = dark;
         if (apply) _onThemeChanged?.Invoke(dark);
 
-        DarkBtn.BorderBrush = R(dark ? "Accent" : "PanelBorder");
-        DarkBtn.Background = dark ? R("PanelBg") : Brushes.Transparent;
-        LightBtn.BorderBrush = R(dark ? "PanelBorder" : "Accent");
-        LightBtn.Background = dark ? Brushes.Transparent : R("PanelBg");
+        UiRes.Set(DarkBtn, Border.BorderBrushProperty, dark ? "Accent" : "PanelBorder");
+        if (dark) UiRes.Set(DarkBtn, Border.BackgroundProperty, "PanelBg");
+        else DarkBtn.Background = Brushes.Transparent;
+        UiRes.Set(LightBtn, Border.BorderBrushProperty, dark ? "PanelBorder" : "Accent");
+        if (dark) LightBtn.Background = Brushes.Transparent;
+        else UiRes.Set(LightBtn, Border.BackgroundProperty, "PanelBg");
 
         // 主题一换，导航那几处颜色是代码里取的画刷，必须重新取一遍（否则浅色下字还是浅色）
         if (_navIndex >= 0) SelectNav(_navIndex);
@@ -481,18 +444,20 @@ public partial class SettingsDialog : Window
         PresetRow.Children.Clear();
         foreach (var (name, color) in AccentTheme.Presets)
         {
+            var fill = new SolidColorBrush(color);
+            fill.Freeze();
             var b = new Border
             {
                 Width = 24,
                 Height = 24,
                 CornerRadius = new CornerRadius(6),
                 Margin = new Thickness(0, 0, 8, 0),
-                Background = new SolidColorBrush(color),
+                Background = fill,
                 Cursor = Cursors.Hand,
                 ToolTip = name,
-                BorderThickness = new Thickness(1),
-                BorderBrush = R("PanelBorder")
+                BorderThickness = new Thickness(1)
             };
+            UiRes.Set(b, Border.BorderBrushProperty, "PanelBorder");
             b.MouseLeftButtonDown += (_, e) =>
             {
                 e.Handled = true;
@@ -502,15 +467,36 @@ public partial class SettingsDialog : Window
         }
     }
 
-    private void SetAccent(Color c)
+    private void OnPickerColorChanged(Color c)
+    {
+        if (_suppressAccentSync) return;
+        ApplyAccentLive(c, updatePicker: false);
+    }
+
+    private void OnPickerColorCommitted(Color c)
+    {
+        if (_suppressAccentSync) return;
+        ApplyAccentLive(c, updatePicker: false);
+        PushRecent(_accentHex);
+    }
+
+    private void ApplyAccentLive(Color c, bool updatePicker)
     {
         _suppressAccentSync = true;
         _accentHex = AccentTheme.ToHex(c);
-        HexBox.Text = _accentHex;
+        if (HexBox.Text != _accentHex) HexBox.Text = _accentHex;
         FillRgbBoxes(c);
+        if (updatePicker) AccentPicker?.SetColor(c);
         _suppressAccentSync = false;
-        Swatch.Background = new SolidColorBrush(c);
-        AccentTheme.Apply(c);          // 实时预览
+        var fill = new SolidColorBrush(c);
+        fill.Freeze();
+        Swatch.Background = fill;
+        AccentTheme.Apply(c);
+    }
+
+    private void SetAccent(Color c)
+    {
+        ApplyAccentLive(c, updatePicker: true);          // 实时预览
         PushRecent(_accentHex);
     }
 
@@ -537,9 +523,12 @@ public partial class SettingsDialog : Window
         _suppressAccentSync = true;
         _accentHex = AccentTheme.ToHex(color);
         HexBox.Text = _accentHex;
+        AccentPicker?.SetColor(color);
         _suppressAccentSync = false;
 
-        Swatch.Background = new SolidColorBrush(color);
+        var fill = new SolidColorBrush(color);
+        fill.Freeze();
+        Swatch.Background = fill;
         AccentTheme.Apply(color);
     }
 
@@ -548,8 +537,14 @@ public partial class SettingsDialog : Window
         if (_suppressAccentSync) return;
         var c = AccentTheme.Parse(HexBox.Text);
         if (c is null) return;
+        _suppressAccentSync = true;
         _accentHex = AccentTheme.ToHex(c.Value);
-        Swatch.Background = new SolidColorBrush(c.Value);
+        FillRgbBoxes(c.Value);
+        AccentPicker?.SetColor(c.Value);
+        _suppressAccentSync = false;
+        var fill = new SolidColorBrush(c.Value);
+        fill.Freeze();
+        Swatch.Background = fill;
         AccentTheme.Apply(c.Value);
     }
 
@@ -565,6 +560,32 @@ public partial class SettingsDialog : Window
         if (RadiusText is null) return;
         RadiusText.Text = e.NewValue.ToString("0.00") + "×";
         SurfaceTheme.Apply(GlassSlider.Value, e.NewValue);
+    }
+
+    private void PillStyle_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Border b || b.Tag is not string style) return;
+        _pillStyle = SurfaceTheme.NormalizePillStyle(style);
+        SurfaceTheme.ApplyPillStyle(_pillStyle);
+        UpdatePillStyleButtons();
+    }
+
+    private void UpdatePillStyleButtons()
+    {
+        void Mark(Border? b, string style)
+        {
+            if (b is null) return;
+            bool on = string.Equals(_pillStyle, style, StringComparison.OrdinalIgnoreCase);
+            Services.UiRes.Set(b, System.Windows.Controls.Border.BackgroundProperty, on ? "AccentSoft" : "PanelBg");
+            Services.UiRes.Set(b, System.Windows.Controls.Border.BorderBrushProperty, on ? "Accent" : "PanelBorder");
+        }
+        Mark(PillFlat, "flat");
+        Mark(PillBevel, "bevel");
+        Mark(PillKeycap, "keycap");
+        Mark(PillGlass, "glass");
+        Mark(PillTactile, "tactile");
+        Mark(PillMetal, "metal");
     }
 
     private void PushRecent(string hex)
@@ -607,18 +628,20 @@ public partial class SettingsDialog : Window
     /// <summary>做一个 22×22 的色块；rightClick 不为 null 时支持右键删除。</summary>
     private Border MakeSwatch(Color color, double size, Action? rightClick, string tip)
     {
+        var fill = new SolidColorBrush(color);
+        fill.Freeze();
         var b = new Border
         {
             Width = size,
             Height = size,
             CornerRadius = new CornerRadius(6),
             Margin = new Thickness(0, 0, 6, 0),
-            Background = new SolidColorBrush(color),
+            Background = fill,
             Cursor = Cursors.Hand,
             ToolTip = tip,
-            BorderThickness = new Thickness(1),
-            BorderBrush = R("PanelBorder")
+            BorderThickness = new Thickness(1)
         };
+        UiRes.Set(b, Border.BorderBrushProperty, "PanelBorder");
         b.MouseLeftButtonDown += (_, e) => { e.Handled = true; SetAccent(color); };
         if (rightClick is not null)
             b.MouseRightButtonDown += (_, e) => { e.Handled = true; rightClick(); };
@@ -645,7 +668,7 @@ public partial class SettingsDialog : Window
     private void RevertAppearance()
     {
         AccentTheme.Apply(_startAccent);
-        SurfaceTheme.Apply(_startGlass, _startRadius);
+        SurfaceTheme.Apply(_startGlass, _startRadius, _startPillStyle);
     }
     private void Feedback_Click(object sender, MouseButtonEventArgs e)
     {
@@ -686,7 +709,7 @@ public partial class SettingsDialog : Window
         if (sender is not FrameworkElement fe) return;
         if (!int.TryParse(fe.Tag?.ToString(), out var idx)) return;
         if (idx == _navIndex) return;          // 选中的那个不用再变
-        if (fe is Border b) b.Background = R("CardHover");
+        if (fe is Border b) UiRes.Set(b, Border.BackgroundProperty, "CardHover");
     }
 
     private void Nav_MouseLeave(object sender, MouseEventArgs e)
@@ -715,9 +738,18 @@ public partial class SettingsDialog : Window
         foreach (var item in items)
         {
             bool on = item.Id == idx;
-            item.Border.Background = on ? R("AccentSoft") : Brushes.Transparent;
-            item.Bar.Background = on ? R("Accent") : Brushes.Transparent;
-            item.Text.Foreground = on ? R("TextPrimary") : R("TextSecondary");
+            if (on)
+            {
+                UiRes.Set(item.Border, Border.BackgroundProperty, "AccentSoft");
+                UiRes.Set(item.Bar, Border.BackgroundProperty, "Accent");
+                UiRes.Set(item.Text, TextBlock.ForegroundProperty, "TextPrimary");
+            }
+            else
+            {
+                item.Border.Background = Brushes.Transparent;
+                item.Bar.Background = Brushes.Transparent;
+                UiRes.Set(item.Text, TextBlock.ForegroundProperty, "TextSecondary");
+            }
             item.Text.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
@@ -754,14 +786,14 @@ public partial class SettingsDialog : Window
         if (FileAssociation.IsRegistered)
         {
             FileAssociation.Unregister(out var msg);
-            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」";
-            PortableText.Text = msg;
+            AssocText.Text = Lang.T(FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」");
+            PortableText.Text = Lang.T(msg);
         }
         else
         {
             FileAssociation.Register(out var msg);
-            AssocText.Text = FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」";
-            PortableText.Text = msg;
+            AssocText.Text = Lang.T(FileAssociation.IsRegistered ? "移除右键「添加到声渊」" : "注册右键「添加到声渊」");
+            PortableText.Text = Lang.T(msg);
         }
     }
 
@@ -778,7 +810,7 @@ public partial class SettingsDialog : Window
         catch (Exception ex)
         {
             SoundVault.App.Services.Log.Warn("设置", "打开日志目录失败", ex);
-            if (PortableText != null) PortableText.Text = "打开日志目录失败：" + ex.Message;
+            if (PortableText != null) PortableText.Text = Lang.T("打开日志目录失败：") + ex.Message;
         }
     }
 
@@ -790,7 +822,7 @@ public partial class SettingsDialog : Window
         var dlg = new SoundVault.App.Dialogs.LogExportDialog { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() == true && PortableText != null)
         {
-            PortableText.Text = "日志已导出：" + dlg.ExportedPath;
+            PortableText.Text = Lang.T("日志已导出：") + dlg.ExportedPath;
         }
     }
 
@@ -816,11 +848,11 @@ public partial class SettingsDialog : Window
                 n++;
             }
             if (PortableText != null)
-                PortableText.Text = $"已备份 {n} 个文件到：{target}";
+                PortableText.Text = Lang.T($"已备份 {n} 个文件到：") + target;
         }
         catch (Exception ex)
         {
-            if (PortableText != null) PortableText.Text = "备份失败：" + ex.Message;
+            if (PortableText != null) PortableText.Text = Lang.T("备份失败：") + ex.Message;
         }
     }
     private void Portable_Click(object sender, MouseButtonEventArgs e)
@@ -828,11 +860,11 @@ public partial class SettingsDialog : Window
         e.Handled = true;
         if (!AppPaths.SwitchToPortable(out var msg))
         {
-            PortableText.Text = msg;
+            PortableText.Text = Lang.T(msg);
             return;
         }
 
-        PortableText.Text = msg;
+        PortableText.Text = Lang.T(msg);
         PortableBtn.Visibility = Visibility.Collapsed;
     }
 

@@ -25,7 +25,7 @@ public partial class ExportDialog : Window
         _libName = libName;
         _defaultKeep = defaultKeep;
 
-        TitleText.Text = $"导出 {count} 个音效";
+        TitleText.Text = Lang.T($"导出 {count} 个音效");
         TemplateBox.Text = template;
         KeepBox.IsChecked = defaultKeep;
 
@@ -56,7 +56,7 @@ public partial class ExportDialog : Window
         try
         {
             var name = ExportNames.Expand(Template, 1, _sample, _libName);
-            PreviewText.Text = "预览：" + name + Path.GetExtension(_sample.FilePath);
+            PreviewText.Text = Lang.T("预览：") + name + Path.GetExtension(_sample.FilePath);
         }
         catch { PreviewText.Text = ""; }
     }

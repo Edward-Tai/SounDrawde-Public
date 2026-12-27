@@ -87,7 +87,7 @@ public partial class MainWindow
         if (!keepCurrent)
         {
             ClearListForLoading();
-            ShowEmptyView("正在载入全部音档…", "载入期间可以先浏览左侧目录、收藏或群组。", "\uE895");
+            ShowEmptyView("正在载入全部音档…", "载入期间可以先浏览左侧目录、收藏或类别。", "\uE895");
         }
         ContentStat.Text = Lang.T("正在载入…");
         BeginSharedLoad();
@@ -283,8 +283,7 @@ public partial class MainWindow
 
         if (_allViewPending && !IsShowingAllView) ClearAllViewPending();
         if (_searchWaiting && !IsSearchActive) _searchWaiting = false;
-        bool quick = _quick?.IsVisible == true;
-        if (!_allViewPending && !_searchWaiting && !quick) { _loadRestarts = 0; return; }
+        if (!_allViewPending && !_searchWaiting) { _loadRestarts = 0; return; }
 
         // 載入期間資料變了：重來一次。失敗或一再失效則改走同步路徑，沿用既有的錯誤處理
         if (!SharedItemsReady && !failed && _db is not null && ++_loadRestarts <= MaxLoadRestarts) { BeginSharedLoad(); return; }
@@ -300,10 +299,9 @@ public partial class MainWindow
                 var after = _afterAllView;
                 HideEmptyViews();
                 SetSharedAssets();
-                ContentStat.Text = $"{_all.Count} 个音效 · {_libs.Count} 个库";
+                ContentStat.Text = $"{_all.Count} {Lang.T("个音效")} · {_libs.Count} {Lang.T("个库")}";
                 after?.Invoke();
             }
-            if (quick) _quick?.Refresh();
         }
         catch (Exception ex) { CrashLog("顯示背景載入結果失敗：" + ex); }
         finally { _preparedView = null; _forceSyncLoad = false; }

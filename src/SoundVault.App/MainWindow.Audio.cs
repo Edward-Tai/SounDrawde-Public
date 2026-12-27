@@ -208,11 +208,13 @@ public partial class MainWindow
     /// <summary>播放失败时把原因说出来，别静默没反应。</summary>
     private void ReportPlayFailure(AssetItem? item)
     {
-        string reason = _audio.LastError ?? "无法解码这个文件";
+        string reason = _audio.LastError ?? Services.Lang.T("无法解码这个文件");
         string name = item?.DisplayName ?? "";
         SoundVault.App.Services.Log.Warn("播放", $"播放失败 {name} 原因={reason}");
-        PlayerLabel.Text = "无法播放：" + reason;
-        ShowToast("无法播放：" + reason);
+        string msg = Services.Lang.T("无法播放：") + reason;
+        PlayerLabel.Text = msg;
+        PlayerLabel.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+        ShowToast(msg);
     }
     private void Card_MouseLeave(object sender, MouseEventArgs e)
     {
@@ -225,8 +227,9 @@ public partial class MainWindow
         SetPlaying(null);
         UpdatePlayIcon(false);
     }
-    private void PlayPause_Click(object sender, MouseButtonEventArgs e)
+    private void PlayPause_Click(object sender, RoutedEventArgs? e)
     {
+        if (ReferenceEquals(sender, PlayBtn)) FocusKeyboard(true);
         var selected = _anchor ?? _selected.LastOrDefault();
         if (selected is null)
         {
@@ -292,6 +295,9 @@ public partial class MainWindow
         SetPlaying(target);
         UpdatePlayIcon(true);
         SyncPinFlags();
+        PlayerLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimary");
+        if (ReferenceEquals(_detailItem, target))
+            PlayerLabel.Text = target.DisplayName;
     }
 
     private void StopPlayback()

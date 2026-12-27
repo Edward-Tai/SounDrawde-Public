@@ -19,6 +19,7 @@ public sealed class TagSwatch : INotifyPropertyChanged
     public string Hex { get; init; } = "";
     public Brush Brush => BrushOf(Hex);
     public string Cn { get; init; } = "";
+    public string DisplayCn => Services.Lang.T(Cn);
 
     private bool _picked;
     public bool Picked
@@ -66,7 +67,9 @@ public sealed class TagPill : INotifyPropertyChanged
 
     public double Opacity => _applied ? 1.0 : 0.82;
     public Brush Outline => _applied ? TagSwatch.BrushOf(ColorHex) : Brushes.Transparent;
-    public string Tip => _applied ? $"已打上「{Name}」，再点一次去掉" : $"给选中的音效打上「{Name}」";
+    public string Tip => _applied
+        ? string.Format(Services.Lang.T("已打上「{0}」，再点一次去掉"), Name)
+        : string.Format(Services.Lang.T("给选中的音效打上「{0}」"), Name);
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? n = null) => PropertyChanged?.Invoke(this, new(n));
@@ -76,6 +79,7 @@ public sealed class TagPill : INotifyPropertyChanged
 public sealed class TagGroupVm : INotifyPropertyChanged
 {
     public string Name { get; init; } = "";
+    public string DisplayName => Services.Lang.T(Name);
     public ObservableCollection<TagPill> Tags { get; } = new();
 
     private bool _expanded = true;
@@ -137,7 +141,12 @@ public partial class MainWindow
     }
 
     /// <summary>标签面板顶部的搜索框：输入即过滤（不用回车）。</summary>
-    private void TagFilter_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e) => BuildTagPanel();
+    private void TagFilter_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (TagFilterHint is not null)
+            TagFilterHint.Visibility = string.IsNullOrEmpty(TagFilterBox?.Text) ? Visibility.Visible : Visibility.Collapsed;
+        BuildTagPanel();
+    }
 
     /// <summary>从库 + 设置里把「分组 → 标签」铺出来。</summary>
     private void BuildTagPanel()
@@ -723,9 +732,9 @@ public partial class MainWindow
 
         if (TagModeHint is not null)
         {
-            TagModeHint.Text = _tagFilterMode
+            TagModeHint.Text = Services.Lang.T(_tagFilterMode
                 ? "筛选模式：点一下标签就在中间筛出它（再点一次退出）"
-                : "点标签给选中的音效打标（多选就一起打）；右键标签 / 分组可以改色、改名、删掉";
+                : "点标签给选中的音效打标（多选就一起打）；右键标签 / 分组可以改色、改名、删掉");
         }
     }
 }

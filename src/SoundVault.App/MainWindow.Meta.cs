@@ -43,10 +43,8 @@ public partial class MainWindow
     }
 
     private List<CatOption> CatOptions =>
-        new[] { new CatOption("", "（按文件名）") }
-            .Concat(Ucs.Categories.Select(c => new CatOption(c.Id, c.Id == Ucs.Uncategorized
-                ? $"{c.Id}  {c.Cn}"
-                : $"{c.Id}  {c.Cn}")))
+        new[] { new CatOption("", Lang.T("（按文件名）")) }
+            .Concat(Ucs.Categories.Select(c => new CatOption(c.Id, $"{c.Id}  {Lang.T(c.Cn)}")))
             .ToList();
 
     /// <summary>卡片上那一行 UCS 标签；开关关掉或没分类就是空串。</summary>
@@ -113,7 +111,7 @@ public partial class MainWindow
             // v1.0.4.3：多选时这里改的会一次性写到所有选中项
             if (DetailUcsScope is not null)
             {
-                DetailUcsScope.Text = targets.Count > 1 ? $"改这里会应用到选中的 {targets.Count} 条" : "";
+                DetailUcsScope.Text = targets.Count > 1 ? Lang.T($"改这里会应用到选中的 {targets.Count} 条") : "";
                 DetailUcsScope.Visibility = targets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             }
         }
@@ -129,13 +127,16 @@ public partial class MainWindow
         if (string.IsNullOrEmpty(cat)) return Array.Empty<string>();
 
         var list = Ucs.SubsOf(cat).Select(s => SubDisplay(s.Name, s.Cn)).ToList();
-        list.Add(CustomSubChoice);
+        list.Add(Lang.T(CustomSubChoice));
         return list.ToArray();
     }
 
     /// <summary>下拉里显示的样子：`BLOW  吹`（中间两个空格，保存时按它切）</summary>
     private static string SubDisplay(string name, string cn)
-        => string.IsNullOrWhiteSpace(cn) || string.Equals(cn, name, StringComparison.OrdinalIgnoreCase) ? name : $"{name}  {cn}";
+    {
+        string tcn = Lang.T(cn);
+        return string.IsNullOrWhiteSpace(tcn) || string.Equals(tcn, name, StringComparison.OrdinalIgnoreCase) ? name : $"{name}  {tcn}";
+    }
 
     /// <summary>把一条分类/描述写到所有目标（多选批量）。</summary>
     private void SaveMetaMany(IEnumerable<AssetItem> targets, string? cat, string? sub, string? desc)
@@ -404,7 +405,7 @@ public partial class MainWindow
         // 不可编辑下拉里 Text 不一定跟着更新，优先读选中项
         string text = ((DetailUcsSub?.SelectedItem as string) ?? DetailUcsSub?.Text ?? "").Trim();
         // 选了「自定义…」→ 先收起下拉（模态框在 Popup 还开着时会抢不到输入），再在下一次消息循环里弹输入框
-        if (text == CustomSubChoice)
+        if (text == CustomSubChoice || text == Lang.T(CustomSubChoice))
         {
             if (_customSubAsking) return;
 

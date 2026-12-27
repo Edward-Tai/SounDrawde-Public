@@ -187,18 +187,19 @@ public partial class MainWindow
                 _isDark = !string.Equals(_store.Theme, "light", StringComparison.OrdinalIgnoreCase);
                 ApplyTheme(_isDark);
                 ApplyAccentFromStore();
-                SurfaceTheme.Apply(_store.Glass, _store.Radius);
+                SurfaceTheme.Apply(_store.Glass, _store.Radius, _store.PillStyle);
                 ApplyMica(_store.Mica);
                 Lang.Set(_store.LangCode);
                 Lang.ApplyToAllWindows();
+                RefreshLocalizedDynamicUi();
                 ApplyUiMetrics();
                 ApplyUcsCardMetrics();
                 RebuildShortcutLookup();
-                RegisterHotKey();
                 Controls.SmoothScroll.Enabled = _store.ScrollAnim;
                 Controls.SmoothScroll.DurationMs = _store.ScrollAnimMs > 0 ? _store.ScrollAnimMs : 140;
                 RefreshQuickTerms();
                 SyncTogglePills();
+                ApplyStripOrders();
                 RefreshUcsBadges();
             }
 
