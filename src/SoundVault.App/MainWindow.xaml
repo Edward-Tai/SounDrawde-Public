@@ -282,25 +282,6 @@
     <!-- 详情栏里的标签芯片：点 × 移除（v1.0.3.2） -->
         <!-- ===== v1.0.4.3：SuperTag 风格的标签面板 ===== -->
 
-        <Style x:Key="TagModeBtn" TargetType="Border">
-            <Setter Property="Height" Value="26"/>
-            <Setter Property="Padding" Value="14,0"/>
-            <Setter Property="CornerRadius" Value="8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource HoverBg}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
-                </Trigger>
-                <Trigger Property="Tag" Value="on">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoft}"/>
-                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
 
         <DataTemplate x:Key="TagSwatchTpl">
             <Border Width="20" Height="20" CornerRadius="{DynamicResource R6}" Margin="0,0,8,0" Cursor="Hand"
@@ -754,23 +735,7 @@
         </Style>
 
         <!-- 等分按钮行专用：胶囊横向撑满所在列，配合 Grid 的 * 列实现"一行 N 个各占 1/N" -->
-        <Style x:Key="FxPillFill" TargetType="Border" BasedOn="{StaticResource FxPill}">
-            <Setter Property="HorizontalAlignment" Value="Stretch"/>
-        </Style>
 
-        <Style x:Key="FxPillText" TargetType="TextBlock" BasedOn="{StaticResource Pill.Text}">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-        </Style>
-        <Style x:Key="ClickPillOn" TargetType="Border" BasedOn="{StaticResource ClickPill}">
-            <Setter Property="Background" Value="{DynamicResource PillOnBg}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource PillOnBorder}"/>
-            <Setter Property="BorderThickness" Value="{DynamicResource PillOnBorderThickness}"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource PillOnHoverBg}"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
 
         <!-- 与主题统一的 tooltip（系统默认是白底方角） -->
         <Style TargetType="ToolTip">
@@ -1576,7 +1541,7 @@
                 <Border Grid.Row="0" Margin="8,8,8,0" CornerRadius="{DynamicResource R8}"
                         Background="{DynamicResource SegTrackBg}" BorderBrush="{DynamicResource BorderSubtle}"
                         BorderThickness="1" Padding="4">
-                    <Grid x:Name="DetailTabStrip" SizeChanged="DetailTabStrip_SizeChanged">
+                    <Grid x:Name="DetailTabStrip">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="*"/>
@@ -2226,7 +2191,7 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <controls:AssetListHeader x:Name="AssetColHeader" Grid.Row="0" Visibility="Collapsed"/>
-                            <ListBox x:Name="AssetList" SizeChanged="OnAssetListSizeChanged" Grid.Row="1" Visibility="Collapsed"
+                            <ListBox x:Name="AssetList" Grid.Row="1" Visibility="Collapsed"
                                      AutomationProperties.Name="音效列表"
                                      AllowDrop="True" DragOver="AssetList_DragOver" Drop="AssetList_Drop"
                                      Background="Transparent" BorderThickness="0" Padding="8"

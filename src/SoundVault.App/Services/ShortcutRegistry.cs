@@ -490,12 +490,6 @@ public static class ShortcutRegistry
             }
         }
 
-        public IReadOnlyList<string> GetActions(Key key, ModifierKeys modifiers)
-        {
-            var st = new ShortcutStroke(key, NormalizeModifiers(modifiers));
-            return _strokeToActions.TryGetValue(st, out var list) ? list : Array.Empty<string>();
-        }
-
         public bool Matches(string actionId, Key key, ModifierKeys modifiers)
         {
             var st = new ShortcutStroke(key, NormalizeModifiers(modifiers));

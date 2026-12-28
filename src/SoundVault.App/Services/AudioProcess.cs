@@ -24,22 +24,6 @@ public sealed class ProcessChain
     public bool Mono { get; set; }
     public bool Reverse { get; set; }
 
-    public bool IsIdentity =>
-        Math.Abs(PitchSemitones) < 0.001 && Math.Abs(Speed - 1) < 0.001 &&
-        HighPassHz <= 0 && LowPassHz <= 0 && !Mono && !Reverse;
-
-    /// <summary>文件名后缀，如 `_p+2.00st_s1.50x_hp80`。</summary>
-    public string Suffix()
-    {
-        var parts = new List<string>();
-        if (Math.Abs(PitchSemitones) > 0.001) parts.Add($"p{(PitchSemitones >= 0 ? "+" : "")}{PitchSemitones:0.##}st");
-        if (Math.Abs(Speed - 1) > 0.001) parts.Add($"s{Speed:0.##}x");
-        if (HighPassHz > 0) parts.Add($"hp{HighPassHz:0}");
-        if (LowPassHz > 0) parts.Add($"lp{LowPassHz:0}");
-        if (Mono) parts.Add("mono");
-        if (Reverse) parts.Add("rev");
-        return parts.Count == 0 ? "" : "_" + string.Join("_", parts);
-    }
 }
 
 /// <summary>

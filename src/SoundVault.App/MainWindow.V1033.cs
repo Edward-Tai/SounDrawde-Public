@@ -79,11 +79,6 @@ public partial class MainWindow
         return Math.Clamp(w, 90, Math.Min(620, maxW));
     }
 
-    /// <summary>列表宽度变了：保留給診斷探針呼叫；多欄寬度由標題列自由控制。</summary>
-    private void OnAssetListSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-    }
-
     
     private static Grid? FindRowGrid(DependencyObject root)
     {

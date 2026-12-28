@@ -8,20 +8,6 @@ public static class Loudness
 {
     private const double TargetLufs = -18.0;   // 试听归一目标
 
-    /// <summary>短时响度（≈400ms 窗口，Momentary）。给实时表头用；静音返回 -70。</summary>
-    public static double MomentaryLufs(float[] mono, int rate)
-    {
-        if (mono.Length < 1000 || rate <= 0) return -70;
-
-        int window = Math.Min(mono.Length, (int)(rate * 0.4));
-        if (window < 1000) return -70;
-
-        var slice = new float[window];
-        Array.Copy(mono, mono.Length - window, slice, 0, window);
-
-        return IntegratedLufs(slice, rate, 1);
-    }
-
     /// <summary>算综合响度（LUFS）。静音返回 -70。</summary>
     public static double IntegratedLufs(float[] samples, int rate, int channels, int maxSamples = 6_000_000)
     {

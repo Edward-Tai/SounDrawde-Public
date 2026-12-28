@@ -113,11 +113,6 @@ public sealed class AudioEngine : IDisposable
         return _volume * gain;
     }
 
-    public string? CurrentPath
-    {
-        get { lock (_voices) return _currentPath; }
-    }
-
     /// <summary>唯讀查詢已解碼快取（不變更 LRU、不觸發磁碟讀取）。</summary>
     public AudioClip? TryGetCachedClip(string path)
     {

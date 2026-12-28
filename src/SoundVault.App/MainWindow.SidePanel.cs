@@ -286,9 +286,6 @@ public partial class MainWindow
             : name;
     }
 
-    /// <summary>左栏页签已改为分段胶囊槽，保留空方法以兼容旧调用点。</summary>
-    private void UpdateSideTabLine() { }
-
     // ── 整个文件夹加进群组（v1.0.4）────────────────────────────
     /// <summary>右键文件夹 → 选一个已有群组，或者新建一个。</summary>
     private void ShowAddFolderToGroupMenu(FolderItem node)

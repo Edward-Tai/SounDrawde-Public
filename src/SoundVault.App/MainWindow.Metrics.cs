@@ -10,8 +10,6 @@ namespace SoundVault.App;
 /// </summary>
 public partial class MainWindow
 {
-    internal static readonly double[] UiScaleSteps = { 0.9, 1.0, 1.1, 1.25 };
-
     /// <summary>字号倍率只允许 0.85~1.4，别让手改 store 搞出负数。</summary>
     private static double SafeScale(double v) => v < 0.5 || v > 2.0 ? 1.0 : v;
 

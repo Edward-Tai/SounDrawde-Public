@@ -108,10 +108,6 @@ public static partial class Log
     }
 
     // ── 概括 / 失败 / 慢 ────────────────────────────────────
-    /// <summary>一次操作的开始、完成、统计。</summary>
-    public static void Op(string area, string phase, string detail = "")
-        => Info(area, string.IsNullOrEmpty(detail) ? phase : $"{phase} {detail}");
-
     /// <summary>单个文件失败：路径、阶段、原因、耗时。</summary>
     public static void Fail(string area, string file, string stage, string why, long ms = 0)
         => Warn(area, $"fail file=\"{file}\" stage={stage} ms={ms} why=\"{why}\"");

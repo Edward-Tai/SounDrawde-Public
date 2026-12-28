@@ -177,7 +177,6 @@ public sealed class AiSidecarClient : IDisposable
     public int Port { get; private set; }
     /// <summary>AI 的音效庫與索引位置由聲淵提供；引擎資料夾自帶 config.json（開發機）時為 false，一切照該檔執行。</summary>
     public bool IsManaged => EngineDir is not null && _configPath is not null && AiEngineConfig.IsManaged(EngineDir);
-    public string? ConfigPath => _configPath;
     public string? EngineDir { get; private set; }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
 

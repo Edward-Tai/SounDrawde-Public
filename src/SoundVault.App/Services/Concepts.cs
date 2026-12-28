@@ -102,6 +102,4 @@ public static class Concepts
         return result;
     }
 
-    /// <summary>全部概念名（给将来做「概念提示」用）。</summary>
-    public static IReadOnlyList<string> AllConcepts => Table.Select(t => t.Concept).ToList();
 }

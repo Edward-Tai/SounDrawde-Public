@@ -61,7 +61,6 @@ public partial class MainWindow
         // 切页后滚动位置归零：否则从长内容（详细信息）切到短内容会停在空白处
         try { DetailContent?.ScrollToTop(); } catch { }
 
-        UpdateTabStripLine();
         UpdateDetailTitleVisibility();
 
         if (save)
@@ -82,12 +81,6 @@ public partial class MainWindow
         bool show = _detailItem is not null && _detailTab == "info";
         DetailTitleBlock.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
-
-    /// <summary>第二批已改用滿寬分段頁籤，不再繪製舊版底線缺口。</summary>
-    private void UpdateTabStripLine() { }
-
-    /// <summary>保留相容簽名（舊版底線頁籤寬度變動回呼）。</summary>
-    private void DetailTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) { }
 
     // ── 右下角的面板开关（对齐 Studio One 的浏览器按钮）────────────
     private void DetailToggle_Click(object sender, RoutedEventArgs e)

@@ -51,11 +51,6 @@ public partial class MainWindow
     }
 
     // ── 收藏夹的新建 / 改名 / 删除 ─────────────────────────────
-    private void FavFolderNew_Click(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        CreateFavFolder(preset: null);
-    }
 
     private void CreateFavFolder(string? preset)
     {

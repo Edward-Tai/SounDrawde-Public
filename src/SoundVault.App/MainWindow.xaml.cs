@@ -1973,13 +1973,6 @@ public partial class MainWindow : Window
         catch { return fallback; }
     }
 
-    /// <summary>群组区标题上的 ＋：建一个空的群组（自建库）。</summary>
-    private void CollectionNew_Click(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        CreateNewCollection();
-    }
-
     /// <summary>建一个空群组：菜单、空状态按钮共用。</summary>
     private void CreateNewCollection()
     {

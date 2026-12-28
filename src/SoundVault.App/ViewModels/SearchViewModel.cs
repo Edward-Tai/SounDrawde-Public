@@ -27,9 +27,6 @@ public sealed class SearchViewModel
     /// <summary>有文字搜尋條件時是否依命中程度優先排序。</summary>
     public bool RelevanceSort { get; set; }
 
-    /// <summary>查询从有变无、或反之，用来决定要不要切回普通视图。</summary>
-    public bool HasQuery => !Query.IsEmpty;
-
     public void SetText(string? text)
     {
         Text = text ?? "";

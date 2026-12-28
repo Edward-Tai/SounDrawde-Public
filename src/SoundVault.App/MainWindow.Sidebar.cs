@@ -522,11 +522,6 @@ public partial class MainWindow
         if (dlg.ShowDialog() == true) await AddLibraryAsync(dlg.FolderName);
     }
 
-    private async void AddLibrary_Click(object sender, MouseButtonEventArgs e)
-    {
-        await OpenAddLibraryDialogAsync();
-    }
-
     private async void AddLibraryBtn_Click(object sender, RoutedEventArgs e)
     {
         await OpenAddLibraryDialogAsync();

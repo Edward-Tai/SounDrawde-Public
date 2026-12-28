@@ -35,8 +35,6 @@ public static class SetupLog
         }
     }
 
-    public static string? File_Path => _file;
-
     /// <summary>決定日誌位置（null = 預設位置），並把先前暫存的內容寫進去。</summary>
     public static void UseDir(string? dir)
     {

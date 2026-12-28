@@ -36,8 +36,6 @@ public static class AppPaths
 
     public static string StorePath => Path.Combine(DataDir, "store.json");
 
-    public static string DbPath => Path.Combine(DataDir, "index.db");
-
     /// <summary>日誌目錄：跟著資料走，可攜模式才不會在別人的電腦留下紀錄。</summary>
     public static string LogDir => Path.Combine(DataDir, "logs");
 

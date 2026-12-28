@@ -350,7 +350,6 @@ public sealed class SpaceCanvas : FrameworkElement
     public void Bind(SpaceEffect? fx) { _fx = fx; InvalidateVisual(); }
 
     public static double DryGain(double dist) => 1.0 / (1.0 + Math.Clamp(dist, 0, 50) / 10.0);
-    public static double WetGain(double dist) => 1.0 + 0.35 * (1.0 - DryGain(dist));
     public static double DampEff(double dampHz, double dist) =>
         Math.Max(800, Math.Clamp(dampHz, 500, 20000) / (1.0 + Math.Clamp(dist, 0, 50) / 12.0));
 

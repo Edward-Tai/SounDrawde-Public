@@ -129,9 +129,6 @@ public sealed class FolderItem : INotifyPropertyChanged
 
     public string CountText => FileCount > 0 ? FileCount.ToString("N0") : "";
 
-    /// <summary>文件夹卡片上的第二行文字（空文件夹不能只显示" 个音效"）。</summary>
-    public string CardCountText => FileCount > 0 ? $"{FileCount:N0} {Services.Lang.T("个音效")}" : Services.Lang.T("空文件夹");
-
     // 无障碍 / 自动化验收时 UIA 显示的就是这个名字
     public override string ToString() => Name;
 
@@ -200,17 +197,6 @@ public sealed class AssetItem : INotifyPropertyChanged
     }
 
     public bool HasUcsBadgeText => _ucsBadgeText.Length > 0;
-
-    /// <summary>列表视图右侧的时长，像声仓那样写成 0:02 / 1:30。</summary>
-    public string LengthText
-    {
-        get
-        {
-            if (DurationMs <= 0) return "";
-            var t = TimeSpan.FromMilliseconds(DurationMs);
-            return t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes}:{t.Seconds:00}" : $"{t.Seconds}.{t.Milliseconds / 100:0}s";
-        }
-    }
 
     /// <summary>列表视图右侧的格式，大写不带点。</summary>
     public string ExtText => string.IsNullOrEmpty(Extension) ? "" : Extension.TrimStart('.').ToUpperInvariant();
