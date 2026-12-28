@@ -95,7 +95,11 @@ public partial class MainWindow
 
     private void OnDbUserDataChangedForSync() => ScheduleAutoSync(SyncScope.Tags);
 
-    private void ScheduleAutoSync(SyncScope scope)
+    /// <summary>背景推送失敗後，隔多久再試；用完就等下次變更或關窗時補推。</summary>
+    private static readonly int[] SyncRetryDelaysMs = { 3000, 10000, 30000, 60000 };
+    private int _syncRetry;
+
+    private void ScheduleAutoSync(SyncScope scope, int delayMs = 800)
     {
         if (_applyingSync || !_store.SyncAuto || string.IsNullOrWhiteSpace(_store.SyncDir))
             return;
@@ -104,9 +108,9 @@ public partial class MainWindow
         {
             _pendingSyncScope |= scope;
             if (_syncTimer is null)
-                _syncTimer = new Timer(_ => RunDebouncedSync(), null, 800, Timeout.Infinite);
+                _syncTimer = new Timer(_ => RunDebouncedSync(), null, delayMs, Timeout.Infinite);
             else
-                _syncTimer.Change(800, Timeout.Infinite);
+                _syncTimer.Change(delayMs, Timeout.Infinite);
         }
     }
 
@@ -124,6 +128,11 @@ public partial class MainWindow
         try
         {
             var r = SyncService.Push(_store, _db, scope, force: false, onlyIfChanged: true);
+            if (string.IsNullOrEmpty(r.Error))
+                _syncRetry = 0;
+            else if (!_loadsClosed && _syncRetry < SyncRetryDelaysMs.Length)
+                ScheduleAutoSync(scope, SyncRetryDelaysMs[_syncRetry++]);
+
             if (r.Conflicts.Count > 0)
                 NotifySyncConflicts(r.Conflicts);
             else if (r.HasAnyPush)

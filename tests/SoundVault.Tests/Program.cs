@@ -3664,6 +3664,142 @@ Console.WriteLine("類別多語翻譯");
     }
 }
 
+Console.WriteLine("設定檔保護與存檔");
+{
+    string dir = Path.Combine(Path.GetTempPath(), "sv-store-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    string path = Path.Combine(dir, "store.json");
+    string[] Copies() => Directory.GetFiles(dir, "store.json.bad-*");
+    try
+    {
+        var none = Store.LoadFrom(path);
+        Check("沒有設定檔時用預設值，不算讀取失敗", !none.LoadFailed && Copies().Length == 0);
+
+        none.Volume = 0.25;
+        none.Libraries.Add(@"C:\lib");
+        none.Save();
+        var ok = Store.LoadFrom(path);
+        Check("存檔後可讀回", !ok.LoadFailed && ok.Volume == 0.25 && ok.Libraries.Count == 1);
+
+        const string broken = "{ \"Libraries\": [ \"C:\\\\lib\" ], ";
+        File.WriteAllText(path, broken);
+        var bad = Store.LoadFrom(path);
+        Check("設定檔損壞時標記讀取失敗並用預設值", bad.LoadFailed && bad.Libraries.Count == 0);
+        Check("損壞的原檔已備份且內容不變", Copies().Length == 1 && bad.FailedCopyPath == Copies()[0] && File.ReadAllText(Copies()[0]) == broken);
+        bad.Save();
+        Check("之後存檔不影響備份", File.ReadAllText(Copies()[0]) == broken && !Store.LoadFrom(path).LoadFailed);
+
+        foreach (var text in new[] { "", "null" })
+        {
+            File.WriteAllText(path, text);
+            Check($"設定檔內容為「{text}」時視為讀取失敗", Store.LoadFrom(path).LoadFailed);
+        }
+        foreach (var f in Copies()) File.Delete(f);
+
+        ok.Save();
+        string good = File.ReadAllText(path);
+        Store locked;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            locked = Store.LoadFrom(path);
+            Check("設定檔一直被占用時標記讀取失敗、尚無備份", locked.LoadFailed && locked.FailedCopyPath is null);
+            locked.Save();
+        }
+        Check("備份成功前不覆蓋原檔", File.ReadAllText(path) == good);
+        locked.FlushSave();
+        Check("解除占用後先備份原檔再存檔", Copies().Length == 1 && File.ReadAllText(Copies()[0]) == good && File.ReadAllText(path) != good);
+
+        ok.Save();
+        var hold = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(200); hold.Dispose(); });
+        var brief = Store.LoadFrom(path);
+        release.Wait();
+        Check("設定檔短暫被占用時會重試讀回", !brief.LoadFailed && brief.Volume == 0.25);
+
+        int saved = 0;
+        brief.Saved += () => Interlocked.Increment(ref saved);
+        for (int i = 1; i <= 10; i++) { brief.Volume = i / 10.0; brief.SaveDebounced(150); }
+        Check("連續調整期間不寫檔", saved == 0 && Store.LoadFrom(path).Volume == 0.25);
+        for (int i = 0; i < 100 && Volatile.Read(ref saved) == 0; i++) Thread.Sleep(30);
+        Thread.Sleep(200);
+        Check("連續調整合併成一次存檔並保留最後的值", saved == 1 && Store.LoadFrom(path).Volume == 1.0, $"saved={saved}");
+
+        var rules = new Store();
+        Check("清洗規則沒改時不需重載", !rules.SetCleanupRules(new[] { "版权", "素材" }));
+        Check("清洗規則改變時回報並寫回", rules.SetCleanupRules(new[] { " ABC ", "" }) && rules.CleanupRules.SequenceEqual(new[] { "ABC" }));
+        Eq("改過的清洗規則會套用到名稱", "冲进房门", NameCleaner.Clean("冲进房门-ABC", rules.CleanupRules));
+        Check("清洗規則全部清空時回到預設", rules.SetCleanupRules(Array.Empty<string>()) && rules.CleanupRules.SequenceEqual(NameCleaner.DefaultRules));
+
+        using (var db = IndexDb.Open(Path.Combine(dir, "prune.db")))
+        {
+            string lib = Path.Combine(dir, "lib"), wav = Path.Combine(lib, "a.wav");
+            db.ApplyScan(lib, new[] { new FileRow { Path = wav, Dir = lib, Name = "a", Size = 1, Mtime = 1, Ok = true } }, new[] { wav });
+            Eq("設定裡沒有任何音效庫時不清索引", 0, db.PruneOrphanLibraries(Array.Empty<string>()));
+            Eq("索引內容仍在", 1, db.FilesUnder(lib).Count);
+        }
+    }
+    finally
+    {
+        SqliteConnectionClean(Path.Combine(dir, "prune.db"));
+        try { Directory.Delete(dir, recursive: true); } catch { }
+    }
+}
+
+Console.WriteLine("同步檔被占用時重試");
+{
+    string dir = Path.Combine(Path.GetTempPath(), "sv-syncbusy-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    string file = Path.Combine(dir, SyncService.PrefsFile);
+    try
+    {
+        var pc = new Store { SyncDir = dir, SyncPrefs = true, PillStyle = "keycap" };
+        SyncResult Push() => SyncService.Push(pc, null, SyncScope.Prefs, force: false, onlyIfChanged: true, saveStore: false);
+        Check("占用測試：初次推送", Push().PushedPrefs);
+
+        // 可讀但不可取代（Dropbox 上傳中）與完全不可讀，兩種占用都要能等到解除
+        foreach (var (label, share, style) in new[] { ("可讀", FileShare.Read, "glass"), ("不可讀", FileShare.None, "metal") })
+        {
+            pc.PillStyle = style;
+            var hold = new FileStream(file, FileMode.Open, FileAccess.Read, share);
+            var release = Task.Run(async () => { await Task.Delay(200); hold.Dispose(); });
+            var r = Push();
+            release.Wait();
+            Check($"短暫占用（{label}）會重試成功", r.PushedPrefs && r.Error is null, r.Error);
+        }
+
+        string before = File.ReadAllText(file);
+        pc.PillStyle = "flat";
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var r = Push();
+            Check("持續占用時回報錯誤，不當成已推送", !r.PushedPrefs && !string.IsNullOrEmpty(r.Error));
+        }
+        Check("持續占用時遠端內容不變、沒有殘留暫存檔", File.ReadAllText(file) == before && Directory.GetFiles(dir).Length == 1);
+        Check("解除占用後再推會補上", Push().PushedPrefs);
+
+        // 占用期間雲端程式換成較新版本：重試時要認出衝突，不可覆蓋
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        node["UpdatedAtUtc"] = DateTime.UtcNow.AddHours(1).Ticks;
+        node["ContentHash"] = "newer";
+        pc.PillStyle = "tactile";
+        var writer = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var swap = Task.Run(async () =>
+        {
+            await Task.Delay(200);
+            writer.SetLength(0);
+            writer.Write(System.Text.Encoding.UTF8.GetBytes(node.ToJsonString()));
+            writer.Dispose();
+        });
+        var c = Push();
+        swap.Wait();
+        Check("占用期間遠端變新時判為衝突，不覆蓋", !c.PushedPrefs && c.Conflicts.Count == 1 && File.ReadAllText(file).Contains("newer"));
+    }
+    finally
+    {
+        try { Directory.Delete(dir, recursive: true); } catch { }
+    }
+}
+
 Console.WriteLine($"通过 {pass}，失败 {fail}");
 if (fail > 0)
 {

@@ -406,8 +406,41 @@ public static class SyncService
         return mode + "\n" + string.Join("　·　", parts);
     }
 
+    /// <summary>同步檔被雲端程式短暫占用時的重試間隔。</summary>
+    private static readonly int[] BusyRetryMs = { 100, 200, 400 };
+
+    private static bool IsBusy(Exception ex) =>
+        ex is UnauthorizedAccessException
+        || (ex is IOException and not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException));
+
+    /// <summary>
+    /// 推送一份同步檔；被占用時稍等再試。每次重試都重新讀遠端內容再判斷，
+    /// 避免蓋掉雲端程式剛下載好的較新版本。
+    /// </summary>
     private static (bool Pushed, bool Conflict, long Stamp, string Hash, bool MetaChanged, string? Error)
         PushOne<T>(string path, string fileName, T payload, long storedStamp, string storedHash, bool force, bool onlyIfChanged)
+        where T : class
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return PushOnce(path, payload, storedStamp, storedHash, force, onlyIfChanged);
+            }
+            catch (Exception ex) when (IsBusy(ex) && attempt < BusyRetryMs.Length)
+            {
+                Thread.Sleep(BusyRetryMs[attempt]);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("跨机同步", "寫入同步檔失敗：" + fileName, ex);
+                return (false, false, storedStamp, storedHash, false, ex.Message);
+            }
+        }
+    }
+
+    private static (bool Pushed, bool Conflict, long Stamp, string Hash, bool MetaChanged, string? Error)
+        PushOnce<T>(string path, T payload, long storedStamp, string storedHash, bool force, bool onlyIfChanged)
         where T : class
     {
         string localHash = ComputeHash(payload);
@@ -416,7 +449,7 @@ public static class SyncService
         if (onlyIfChanged && !force && exists && string.Equals(localHash, storedHash, StringComparison.Ordinal))
             return (false, false, storedStamp, storedHash, false, null);
 
-        if (!force && exists && TryReadEnvelope<T>(path, out var remote) && remote is not null && remote.Data is not null)
+        if (!force && exists && TryReadEnvelope<T>(path, out var remote, throwIfBusy: true) && remote is not null && remote.Data is not null)
         {
             string remoteHash = string.IsNullOrEmpty(remote.ContentHash) ? ComputeHash(remote.Data) : remote.ContentHash;
             if (string.Equals(remoteHash, localHash, StringComparison.Ordinal))
@@ -447,15 +480,15 @@ public static class SyncService
             File.Move(tmp, path, overwrite: true);
             return (true, false, stamp, localHash, true, null);
         }
-        catch (Exception ex)
+        catch
         {
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
-            Log.Warn("跨机同步", "寫入同步檔失敗：" + fileName, ex);
-            return (false, false, storedStamp, storedHash, false, ex.Message);
+            throw;
         }
     }
 
-    private static bool TryReadEnvelope<T>(string path, out SyncEnvelope<T>? env)
+    /// <param name="throwIfBusy">推送前比對用：讀不到遠端時不可當成「沒有遠端」而直接覆蓋。</param>
+    private static bool TryReadEnvelope<T>(string path, out SyncEnvelope<T>? env, bool throwIfBusy = false)
     {
         env = null;
         if (!File.Exists(path)) return false;
@@ -465,7 +498,7 @@ public static class SyncService
             env = JsonSerializer.Deserialize<SyncEnvelope<T>>(json, JsonRead);
             return env is not null;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!(throwIfBusy && IsBusy(ex)))
         {
             Log.Warn("跨机同步", "讀取同步檔失敗（已安全跳過）：" + Path.GetFileName(path), ex);
             return false;

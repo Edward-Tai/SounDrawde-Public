@@ -417,6 +417,8 @@ public partial class MainWindow : Window
         SyncKeyZoneVisual();
         SyncMaxButton();
         LogStartup("首屏可交互");
+        if (_store.LoadFailed)
+            _ = Dispatcher.BeginInvoke(new Action(NotifyStoreLoadFailed), System.Windows.Threading.DispatcherPriority.Background);
 
 
         // 云母要在 HWND 建好之后开；SV_MICA 可临时压过设置
@@ -3199,7 +3201,7 @@ public partial class MainWindow : Window
         _audio.Volume = (float)Math.Clamp(_audio.Volume + step, 0f, 1f);
         UpdateVolumeUi();
         _store.Volume = _audio.Volume;
-        _store.Save();
+        _store.SaveDebounced();     // 滾輪每格都會進來，合併成一次寫檔
         e.Handled = true;
     }
 
@@ -3958,6 +3960,29 @@ public partial class MainWindow : Window
     // ── 批量重命名（#12）─────────────────────────────────
     /// <summary>按清单真的改文件名，并同步索引与用户数据。返回成功数与错误。</summary>
 
+    /// <summary>卡片名稱在建卡片時就算好，清洗規則改了要重建共用清單與目前畫面。</summary>
+    private void ReloadAfterCleanupRulesChanged()
+    {
+        BumpDataVersion();
+        _perDirCache.Clear();
+        InvalidateViewSig();
+        if (!IsSearchActive && _viewKind is ViewKind.Collection or ViewKind.Favorites or ViewKind.Groups)
+            RefreshGroupsAndFavorites();
+        else if (_viewKind != ViewKind.Similar)
+            ReloadCurrentView(_viewLibRoot);
+    }
+
+    /// <summary>設定檔讀取失敗時告知使用者原檔的下落，避免以為資料憑空消失。</summary>
+    private void NotifyStoreLoadFailed()
+    {
+        if (!_store.LoadFailed) return;
+        string body = _store.FailedCopyPath is { } copy
+            ? Lang.T("这次先用默认设置启动。原来的设置文件已备份到：") + "\n" + copy + "\n\n"
+              + Lang.T("收藏、类别与评分都在里面，请先保留这个文件。")
+            : Lang.T("这次先用默认设置启动。原来的设置文件暂时无法备份，备份成功前不会保存任何设置。");
+        MessageDialog.Show(this, Lang.T("设置文件读取失败"), body);
+    }
+
     /// <summary>设置面板（#48）：外观入口、置顶、省电、导出模板、数据目录、重建索引。</summary>
 private void SettingsBtn_Click(object sender, RoutedEventArgs e) => SettingsBtn_Click(sender, e, page: 0);
 
@@ -3982,6 +4007,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         // 若使用者剛在設定頁從同步夾拉取了 prefs.json，避免用拉取前舊控件值反向覆蓋
         var pulled = dlg.SyncPulledResult;
         bool prefsPulled = pulled is { PulledPrefs: true };
+        bool cleanupRulesChanged = false;
 
         if (!prefsPulled)
         {
@@ -3989,6 +4015,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
             _store.Theme = dlg.UseDark ? "dark" : "light";
             // 导出模板
             _store.ExportTemplate = dlg.Template;
+            cleanupRulesChanged = _store.SetCleanupRules(dlg.CleanupRules);
             _store.AutoTrimSilence = dlg.AutoTrimSilenceEnabled;
             _store.AutoTrimThresholdDb = dlg.AutoTrimThresholdDb2;
             _store.CustomShortcuts = dlg.CustomShortcuts2;
@@ -4062,6 +4089,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
             }
         }
 
+        if (cleanupRulesChanged) ReloadAfterCleanupRulesChanged();
 
         if (dlg.RebuildRequested) RebuildIndex();
         else if (dlg.DuplicateCheckRequested) OpenDuplicateDialog(null, "全部音效库");

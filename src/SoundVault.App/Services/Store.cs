@@ -474,51 +474,112 @@ public sealed class Store
         }
     }
 
-    public static Store Load()
+    /// <summary>讀取時檔案被占用（防毒、備份軟體）的重試間隔。</summary>
+    private static readonly int[] LoadRetryMs = { 100, 200, 400 };
+
+    /// <summary>這份設定存到哪裡；null = 預設位置（測試會指定暫存路徑）。</summary>
+    private string? _path;
+    private string TargetPath => _path ?? FilePath;
+
+    /// <summary>原設定檔讀不出來、且尚未備份；備份成功前一律不寫檔，避免用空白設定蓋掉原檔。</summary>
+    private bool _originalUnsaved;
+
+    /// <summary>設定檔存在但讀取失敗，這次改用預設值。</summary>
+    internal bool LoadFailed { get; private set; }
+
+    /// <summary>讀取失敗時，原設定檔的備份位置；null = 尚未備份成功。</summary>
+    internal string? FailedCopyPath { get; private set; }
+
+    public static Store Load() => LoadFrom(FilePath);
+
+    internal static Store LoadFrom(string path)
     {
-        try
+        Exception? problem = null;
+        for (int attempt = 0; File.Exists(path); attempt++)
         {
-            if (File.Exists(FilePath))
+            try
             {
-                var json = File.ReadAllText(FilePath);
-                var s = JsonSerializer.Deserialize<Store>(json, Json);
-                if (s is not null)
-                {
-                    s.Assets = new Dictionary<string, UserAsset>(s.Assets ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.LibraryNames = new Dictionary<string, string>(s.LibraryNames ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.PlayedAt = new Dictionary<string, long>(s.PlayedAt ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.FolderColors = new Dictionary<string, string>(s.FolderColors ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.FxPresets = new Dictionary<string, string>(s.FxPresets ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.FxChains = new Dictionary<string, string>(s.FxChains ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.SortDirs = new Dictionary<string, bool>(s.SortDirs ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.CustomShortcuts = new Dictionary<string, string[]>(s.CustomShortcuts ?? new(), StringComparer.OrdinalIgnoreCase);
-                    s.SyncDir ??= "";
-                    s.SyncOrganizeHash ??= "";
-                    s.SyncTagsHash ??= "";
-                    s.SyncPrefsHash ??= "";
-
-                    // 旧版本的默认群组叫"我的集合"，v1.0.4.4 起术语统一成"我的群组"
-                    bool renamed = false;
-                    foreach (var c in s.Collections)
-                    {
-                        if (string.Equals(c.Name, "我的集合", StringComparison.Ordinal))
-                        {
-                            c.Name = "我的群组";
-                            renamed = true;
-                        }
-                    }
-
-                    if (renamed)
-                    {
-                        try { s.Save(); } catch { /* 写不进去也不影响本次使用 */ }
-                    }
-
-                    return s;
-                }
+                var s = Parse(File.ReadAllText(path));
+                s._path = path;
+                s.UpgradeLegacyNames();
+                return s;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < LoadRetryMs.Length)
+            {
+                Thread.Sleep(LoadRetryMs[attempt]);
+            }
+            catch (Exception ex)
+            {
+                problem = ex;       // 設定壞了不能攔住啟動，但原檔要先留下來
+                break;
             }
         }
-        catch { /* 配置坏了就重置，不能拦住启动 */ }
-        return new Store();
+
+        var fresh = new Store { _path = path };
+        if (problem is not null)
+        {
+            Log.Error("設定", "設定檔讀取失敗，這次改用預設值：" + path, problem);
+            fresh.LoadFailed = true;
+            fresh._originalUnsaved = true;
+            fresh.KeepOriginalFile(path);
+        }
+        return fresh;
+    }
+
+    /// <summary>把讀不出來的原設定檔複製一份留存；已備份或不需要備份時回傳 true。</summary>
+    private bool KeepOriginalFile(string path)
+    {
+        if (!_originalUnsaved) return true;
+        try
+        {
+            if (File.Exists(path))
+            {
+                string copy = $"{path}.bad-{DateTime.Now:yyyyMMdd-HHmmss-fff}";
+                File.Copy(path, copy, overwrite: false);
+                FailedCopyPath = copy;
+                Log.Warn("設定", "原設定檔已備份到：" + copy);
+            }
+            _originalUnsaved = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("設定", "原設定檔備份失敗，備份成功前不會存檔", ex);
+            return false;
+        }
+    }
+
+    private static Store Parse(string json)
+    {
+        var s = JsonSerializer.Deserialize<Store>(json, Json) ?? throw new JsonException("設定檔內容是空的");
+        s.Assets = new Dictionary<string, UserAsset>(s.Assets ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.LibraryNames = new Dictionary<string, string>(s.LibraryNames ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.PlayedAt = new Dictionary<string, long>(s.PlayedAt ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.FolderColors = new Dictionary<string, string>(s.FolderColors ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.FxPresets = new Dictionary<string, string>(s.FxPresets ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.FxChains = new Dictionary<string, string>(s.FxChains ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.SortDirs = new Dictionary<string, bool>(s.SortDirs ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.CustomShortcuts = new Dictionary<string, string[]>(s.CustomShortcuts ?? new(), StringComparer.OrdinalIgnoreCase);
+        s.SyncDir ??= "";
+        s.SyncOrganizeHash ??= "";
+        s.SyncTagsHash ??= "";
+        s.SyncPrefsHash ??= "";
+        return s;
+    }
+
+    /// <summary>旧版本的默认群组叫"我的集合"，v1.0.4.4 起术语统一成"我的群组"。</summary>
+    private void UpgradeLegacyNames()
+    {
+        bool renamed = false;
+        foreach (var c in Collections)
+        {
+            if (string.Equals(c.Name, "我的集合", StringComparison.Ordinal))
+            {
+                c.Name = "我的群组";
+                renamed = true;
+            }
+        }
+        if (renamed) Save();
     }
 
     /// <summary>
@@ -581,9 +642,9 @@ public sealed class Store
         bool ok;
         lock (_saveGate)
         {
-            _saveDirty = false;
             _saveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
-            ok = SaveCore(FilePath);
+            ok = SaveCore(TargetPath);
+            _saveDirty = !ok;       // 沒寫成功就留著，關窗時會再試一次
         }
         if (ok) Saved?.Invoke();
     }
@@ -593,9 +654,8 @@ public sealed class Store
     {
         lock (_saveGate)
         {
-            _saveDirty = false;
             _saveTimer?.Change(Timeout.Infinite, Timeout.Infinite);
-            SaveCore(FilePath);
+            _saveDirty = !SaveCore(TargetPath);
         }
     }
 
@@ -622,14 +682,16 @@ public sealed class Store
             _saveTimer = null;
             timer?.Dispose();
             if (!_saveDirty) return;
-            _saveDirty = false;
-            ok = SaveCore(FilePath);
+            ok = SaveCore(TargetPath);
+            _saveDirty = !ok;
         }
         if (ok) Saved?.Invoke();
     }
 
     private bool SaveCore(string targetPath)
     {
+        if (!KeepOriginalFile(targetPath)) return false;
+
         string tmp = targetPath + ".tmp";
         try
         {
@@ -640,11 +702,21 @@ public sealed class Store
             File.Move(tmp, targetPath, overwrite: true);
             return true;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warn("設定", "設定檔存檔失敗：" + targetPath, ex);
             try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             return false;
         }
+    }
+
+    /// <summary>更新「文件名清洗」規則；回傳實際效果有沒有改變（全部清空視同預設規則）。</summary>
+    public bool SetCleanupRules(IEnumerable<string>? rules)
+    {
+        var next = NameCleaner.Normalize(rules);
+        bool changed = !next.SequenceEqual(NameCleaner.Normalize(CleanupRules), StringComparer.Ordinal);
+        CleanupRules = next;
+        return changed;
     }
 
     /// <summary>库的显示名：有自定义就用自定义，否则用文件夹名。</summary>

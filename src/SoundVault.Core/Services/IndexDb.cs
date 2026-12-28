@@ -1802,6 +1802,9 @@ public sealed class IndexDb : IDisposable
         var keepSet = new HashSet<string>(keep, StringComparer.OrdinalIgnoreCase);
         int removed = 0;
 
+        // 一個庫都沒有時不清：設定檔損壞重置後也是這個狀態，清下去會刪掉整個索引與手填分類
+        if (keepSet.Count == 0) return 0;
+
         foreach (var lib in LibrariesInIndex())
         {
             if (keepSet.Contains(lib)) continue;

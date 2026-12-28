@@ -903,6 +903,10 @@ public static class Lang
         ["小时"] = "h",
         ["{0} 个文件"] = "{0} files",
         ["正在取消…"] = "Cancelling…",
+        ["设置文件读取失败"] = "Couldn't read the settings file",
+        ["这次先用默认设置启动。原来的设置文件已备份到："] = "Started with default settings. Your original settings file was backed up to:",
+        ["收藏、类别与评分都在里面，请先保留这个文件。"] = "It contains your favorites, categories and ratings, so please keep it.",
+        ["这次先用默认设置启动。原来的设置文件暂时无法备份，备份成功前不会保存任何设置。"] = "Started with default settings. Your original settings file can't be backed up right now, so nothing will be saved until it is.",
         ["缩小到底部"] = "Minimize to the bottom",
         ["点击展开进度"] = "Click to show details",
         ["声渊免费、开源、无广告，也没有付费版。如果它帮到了你，可以请作者喝杯咖啡——完全自愿。"] =
