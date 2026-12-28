@@ -37,7 +37,8 @@ public sealed record SpotResult(
     string Message,
     bool NeedsReaperBridgeInstall = false,
     bool NeedsCubaseHotkeySetup = false,
-    int InsertedCount = 0);
+    int InsertedCount = 0,
+    bool CubaseInterrupted = false);
 
 public sealed record HotkeySpec(
     bool Ctrl,
@@ -115,41 +116,52 @@ public static class DawSpotter
         return runningDirWithoutIni;
     }
 
-    private static bool HasVisibleTopWindow(uint targetPid, out IntPtr bestHwnd, bool preferCubaseProject = false)
+    private static bool HasVisibleTopWindow(uint targetPid)
     {
-        IntPtr firstVisible = IntPtr.Zero;
-        IntPtr preferred = IntPtr.Zero;
-
+        bool found = false;
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd)) return true;
             GetWindowThreadProcessId(hwnd, out uint pid);
             if (pid != targetPid) return true;
-
-            if (firstVisible == IntPtr.Zero) firstVisible = hwnd;
-
-            if (preferCubaseProject)
-            {
-                var sb = new StringBuilder(256);
-                GetWindowText(hwnd, sb, sb.Capacity);
-                string title = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(title) &&
-                    !title.Contains("MixConsole", StringComparison.OrdinalIgnoreCase) &&
-                    !title.Contains("Steinberg Hub", StringComparison.OrdinalIgnoreCase) &&
-                    !title.Contains("Transport", StringComparison.OrdinalIgnoreCase))
-                {
-                    preferred = hwnd;
-                    return false;
-                }
-                return true;
-            }
-
-            preferred = hwnd;
+            found = true;
             return false;
         }, IntPtr.Zero);
+        return found;
+    }
 
-        bestHwnd = preferred != IntPtr.Zero ? preferred : firstVisible;
-        return bestHwnd != IntPtr.Zero;
+    /// <summary>
+    /// 視窗有多像 Cubase / Nuendo 的專案視窗：3 = 標題就是專案視窗，2 = 主程式的其他文件視窗，
+    /// 1 = 認不出來的獨立視窗，0 = 不可以對它送快捷鍵（Hub、MixConsole、Transport、外掛等附屬視窗）。
+    /// </summary>
+    internal static int RankCubaseWindow(string? title, bool owned)
+    {
+        string t = (title ?? "").Trim();
+        if (t.Length == 0) return 0;
+        if (Regex.IsMatch(t, @"^(Cubase|Nuendo)\b[^-]*\bProject\s+-\s", RegexOptions.IgnoreCase)) return 3;
+        if (Regex.IsMatch(t, @"^(Steinberg|Cubase|Nuendo)\b.*\bHub$", RegexOptions.IgnoreCase) ||
+            t.Contains("MixConsole", StringComparison.OrdinalIgnoreCase) ||
+            t.Contains("Transport", StringComparison.OrdinalIgnoreCase))
+            return 0;
+        if (Regex.IsMatch(t, @"^(Cubase|Nuendo)\b.*\s-\s", RegexOptions.IgnoreCase)) return 2;
+        return owned ? 0 : 1;
+    }
+
+    private static IntPtr FindCubaseProjectWindow(uint targetPid, out int rank)
+    {
+        IntPtr best = IntPtr.Zero;
+        int bestRank = 0;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd)) return true;
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid != targetPid) return true;
+            int r = RankCubaseWindow(WindowTitle(hwnd), GetWindow(hwnd, GwOwner) != IntPtr.Zero);
+            if (r > bestRank) { best = hwnd; bestRank = r; }     // 同分時取最上層（最近使用）的那個
+            return bestRank < 3;
+        }, IntPtr.Zero);
+        rank = bestRank;
+        return best;
     }
 
     public static Process? FindRunningReaperProcess()
@@ -164,7 +176,7 @@ public static class DawSpotter
                 try
                 {
                     var main = p.MainWindowHandle;
-                    visible = (main != IntPtr.Zero && IsWindowVisible(main)) || HasVisibleTopWindow((uint)p.Id, out _);
+                    visible = (main != IntPtr.Zero && IsWindowVisible(main)) || HasVisibleTopWindow((uint)p.Id);
                 }
                 catch { }
 
@@ -215,7 +227,7 @@ public static class DawSpotter
                 {
                     var main = p.MainWindowHandle;
                     visible = (main != IntPtr.Zero && IsWindowVisible(main)) ||
-                              HasVisibleTopWindow((uint)p.Id, out _, preferCubaseProject: true);
+                              HasVisibleTopWindow((uint)p.Id);
                 }
                 catch { }
 
@@ -923,10 +935,42 @@ public static class DawSpotter
         if (existingFiles.Count == 0)
             return new SpotResult(false, DawKind.Cubase, "找不到要投递的音频文件");
 
-        IntPtr cubaseMainHwnd = HasVisibleTopWindow(targetPid, out var bestHwnd, preferCubaseProject: true)
-            ? bestHwnd
-            : proc.MainWindowHandle;
+        IntPtr cubaseMainHwnd = FindCubaseProjectWindow(targetPid, out int rank);
+        if (cubaseMainHwnd == IntPtr.Zero)
+            return CubaseStopped("找不到專案視窗", "找不到 Cubase 工程窗口，请先打开工程再试一次。");
+        if (!await WaitCubaseReadyAsync(cubaseMainHwnd, targetPid, 1000, ct).ConfigureAwait(false))
+            return CubaseStopped($"專案視窗無法就緒 rank={rank}", CubaseNotReadyText);
 
+        var (imeOff, restoreInput) = await SuspendImeAsync(cubaseMainHwnd).ConfigureAwait(false);
+        try
+        {
+            if (!imeOff)
+                return CubaseStopped("無法切到英文鍵盤", "无法将 Cubase 暂时切换到英文键盘，中文输入法会拦截快捷键。请手动切换后再试一次。");
+            return await DriveCubaseAsync(targetPid, cubaseMainHwnd, hk, existingFiles, cfg, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (restoreInput is not null)
+            {
+                // 切換請求會比還在佇列裡的按鍵先處理，稍等讓最後一個按鍵先被收走
+                await Task.Delay(150, CancellationToken.None).ConfigureAwait(false);
+                await restoreInput().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private const string CubaseNotReadyText = "无法切换到 Cubase 工程窗口。请关闭 Cubase 中打开的对话框，再试一次。";
+
+    private static SpotResult CubaseStopped(string stage, string message, int inserted = 0)
+    {
+        Log.Warn("DAW", "直投 Cubase 中止：" + stage);
+        return new SpotResult(false, DawKind.Cubase, message, InsertedCount: inserted, CubaseInterrupted: true);
+    }
+
+    /// <summary>實際操作 Cubase：呼叫前專案視窗須已在前景、輸入法已停用。</summary>
+    private static async Task<SpotResult> DriveCubaseAsync(
+        uint targetPid, IntPtr cubaseMainHwnd, HotkeySpec hk, List<string> existingFiles, SpotConfig cfg, CancellationToken ct)
+    {
         // 單檔且選擇「每檔新建音軌」：先自動觸發 AddTrack → Audio（或 Audio Mono），再匯入
         if (cfg.CubaseMode == 1 && existingFiles.Count == 1)
         {
@@ -941,21 +985,24 @@ public static class DawSpotter
                     NeedsCubaseHotkeySetup: true);
             }
 
-            var beforeWins = SnapshotVisibleTopWindows(targetPid);
-            BringWindowToFront(cubaseMainHwnd);
+            // 切到前景後才記錄視窗，切換時才浮出來的視窗不會被當成新對話框
             await Task.Delay(120, ct).ConfigureAwait(false);
-            SendHotkey(addHk, cfg.ReleaseTriggerVks);
+            var beforeWins = SnapshotVisibleTopWindows(targetPid);
+            if (!SendHotkey(addHk, cfg.ReleaseTriggerVks))
+                return CubaseStopped("新增音軌快捷鍵未送出", CubaseKeysBlockedText);
 
             IntPtr addDlg = await WaitForNewVisibleWindowAsync(targetPid, beforeWins, 1500, ct).ConfigureAwait(false);
             if (addDlg == IntPtr.Zero)
             {
+                LogCubaseWindows("未出現新增音軌對話框", cubaseMainHwnd, targetPid);
                 return new SpotResult(false, DawKind.Cubase,
                     $"已发送快捷键 {addHk.CanonicalName}，但未检测到 Cubase「Add Track」弹窗。请确认该快捷键在 Cubase 中绑定为「AddTrack → Audio」。",
                     NeedsCubaseHotkeySetup: true);
             }
 
-            BringWindowToFront(addDlg);
             await Task.Delay(80, ct).ConfigureAwait(false);
+            if (GetForegroundWindow() != addDlg)
+                return CubaseStopped("新增音軌對話框失去焦點", "Cubase「Add Track」对话框没有取得焦点，已停止操作。请检查 Cubase 窗口。");
             SendSingleKey(0x0D); // Enter 確認新增音軌
             bool addClosed = await WaitForDialogCloseAsync(addDlg, 2000, ct).ConfigureAwait(false);
             if (!addClosed)
@@ -963,7 +1010,6 @@ public static class DawSpotter
                 return new SpotResult(false, DawKind.Cubase,
                     "Cubase「Add Track」对话框超时未关闭，请检查 Cubase 窗口。");
             }
-            await Task.Delay(160, ct).ConfigureAwait(false);
         }
 
         var groups = existingFiles
@@ -998,16 +1044,21 @@ public static class DawSpotter
 
             foreach (var batch in batches)
             {
-                BringWindowToFront(cubaseMainHwnd);
-                await Task.Delay(120, ct).ConfigureAwait(false);
-                SendHotkey(hk);
+                if (!await WaitCubaseReadyAsync(cubaseMainHwnd, targetPid, 2000, ct).ConfigureAwait(false))
+                    return CubaseStopped("匯入前專案視窗無法就緒", CubaseNotReadyText, totalInserted);
+                await Task.Delay(160, ct).ConfigureAwait(false);
+                if (!SendHotkey(hk, cfg.ReleaseTriggerVks))
+                    return CubaseStopped("匯入快捷鍵未送出", CubaseKeysBlockedText, totalInserted);
 
                 IntPtr dlgHwnd = await WaitForOpenFileDialogAsync(targetPid, 3500, ct).ConfigureAwait(false);
                 if (dlgHwnd == IntPtr.Zero)
+                {
+                    LogCubaseWindows("未出現匯入對話框", cubaseMainHwnd, targetPid);
                     return new SpotResult(false, DawKind.Cubase,
                         $"已发送快捷键 {hk.CanonicalName}，但未检测到 Cubase 导入文件对话框。请确认该快捷键在 Cubase 中绑定为「File → Import Audio File」。",
                         NeedsCubaseHotkeySetup: true,
                         InsertedCount: totalInserted);
+                }
 
                 IntPtr editHwnd = FindFileNameEdit(dlgHwnd);
                 if (editHwnd == IntPtr.Zero)
@@ -1084,6 +1135,10 @@ public static class DawSpotter
     // ── Win32 P/Invoke ─────────────────────────────────────
 
     private const int SwRestore = 9;
+    private const uint GwOwner = 4;
+    private const uint WmInputLangChangeRequest = 0x0050;
+    private const string UsEnglishLayout = "00000409";
+    private const uint KlfNoTellShell = 0x0080;
     private const uint WmSetText = 0x000C;
     private const uint WmCommand = 0x0111;
     private const int IdOk = 1;
@@ -1115,6 +1170,27 @@ public static class DawSpotter
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetKeyboardLayout(uint threadId);
+
+    [DllImport("user32.dll")]
+    private static extern int GetKeyboardLayoutList(int count, IntPtr[]? list);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnloadKeyboardLayout(IntPtr hkl);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
@@ -1197,7 +1273,7 @@ public static class DawSpotter
         }
     };
 
-    private static void SendHotkey(HotkeySpec hk, ushort[]? releaseVks = null)
+    private static bool SendHotkey(HotkeySpec hk, ushort[]? releaseVks = null)
     {
         var inputs = new List<INPUT>(16);
         // 先釋放觸發直投時可能還按著的實際快捷鍵（未指定時退回 F）與修飾鍵
@@ -1223,7 +1299,7 @@ public static class DawSpotter
         if (hk.Shift) inputs.Add(MakeKeyInput(VkShift, true));
         if (hk.Alt) inputs.Add(MakeKeyInput(VkMenu, true));
         if (hk.Ctrl) inputs.Add(MakeKeyInput(VkControl, true));
-        SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>());
+        return SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>()) == inputs.Count;
     }
 
     private static void SendSingleKey(ushort vk)
@@ -1242,6 +1318,115 @@ public static class DawSpotter
         }
         catch { }
     }
+
+    private const string CubaseKeysBlockedText = "Windows 阻止了送往 Cubase 的按键。如果 Cubase 以管理员身份运行，请改用一般方式启动。";
+
+    private static string WindowTitle(IntPtr hwnd)
+    {
+        var sb = new StringBuilder(256);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    private static string WindowClass(IntPtr hwnd)
+    {
+        var sb = new StringBuilder(64);
+        GetClassName(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    /// <summary>等 Cubase 能接收快捷鍵：專案視窗在前景且沒有被對話框擋住。</summary>
+    private static async Task<bool> WaitCubaseReadyAsync(IntPtr hwnd, uint targetPid, int timeoutMs, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (true)
+        {
+            bool enabled = IsWindowEnabled(hwnd);
+            if (enabled && GetForegroundWindow() == hwnd) return true;
+            if (DateTime.UtcNow >= deadline)
+            {
+                // 對話框關閉後焦點可能回到 MixConsole，Cubase 在那裡也接受快捷鍵
+                IntPtr fg = GetForegroundWindow();
+                GetWindowThreadProcessId(fg, out uint pid);
+                bool mixer = enabled && pid == targetPid && IsWindowEnabled(fg) &&
+                             WindowTitle(fg).Contains("MixConsole", StringComparison.OrdinalIgnoreCase);
+                if (!mixer) LogCubaseWindows("等待就緒逾時", hwnd, targetPid);
+                return mixer;
+            }
+            if (enabled) BringWindowToFront(hwnd);
+            await Task.Delay(60, ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>只記錄視窗類別與狀態，不記錄標題（標題含專案名稱）。</summary>
+    private static void LogCubaseWindows(string stage, IntPtr mainHwnd, uint targetPid)
+    {
+        IntPtr fg = GetForegroundWindow();
+        uint mainThread = GetWindowThreadProcessId(mainHwnd, out _);
+        GetWindowThreadProcessId(fg, out uint fgPid);
+        string front = fg == mainHwnd ? "專案" : fgPid == targetPid ? WindowClass(fg) : "其他程式";
+        Log.Warn("DAW", $"直投 Cubase：{stage} 前景={front} 專案可操作={IsWindowEnabled(mainHwnd)} 鍵盤={GetKeyboardLayout(mainThread).ToInt64() & 0xFFFFFFFF:X8}");
+    }
+
+    /// <summary>中、日、韓鍵盤帶輸入法，會攔截單一字母快捷鍵。</summary>
+    internal static bool IsImeLayout(long hkl) => (hkl & 0x3FF) is 0x04 or 0x11 or 0x12;
+
+    /// <summary>從已安裝的鍵盤裡挑英文鍵盤；沒有時為 0。</summary>
+    internal static long PickPlainLayout(IEnumerable<long> layouts) =>
+        layouts.FirstOrDefault(l => (l & 0x3FF) == 0x09);
+
+    /// <summary>
+    /// 暫時把目標視窗切到英文鍵盤；沒有安裝時臨時載入一個，還原後卸載。
+    /// 只關閉輸入法不夠：鍵盤仍是注音時，Cubase 新增音軌後會不理會匯入快捷鍵。
+    /// 回傳是否已停用，以及還原動作（不需還原時為 null）。
+    /// </summary>
+    private static async Task<(bool Ok, Func<Task>? Restore)> SuspendImeAsync(IntPtr hwnd)
+    {
+        uint tid = GetWindowThreadProcessId(hwnd, out _);
+        IntPtr original = GetKeyboardLayout(tid);
+        if (!IsImeLayout(original.ToInt64())) return (true, null);
+
+        var list = new IntPtr[Math.Max(GetKeyboardLayoutList(0, null), 1)];
+        int n = GetKeyboardLayoutList(list.Length, list);
+        IntPtr plain = (IntPtr)PickPlainLayout(list.Take(n).Select(h => h.ToInt64()));
+        bool temporary = plain == IntPtr.Zero;
+        if (temporary) plain = LoadKeyboardLayout(UsEnglishLayout, KlfNoTellShell);
+        if (plain == IntPtr.Zero) return (false, null);
+
+        async Task Restore()
+        {
+            bool restored = await SwitchLayoutAsync(hwnd, tid, original).ConfigureAwait(false);
+            if (temporary) UnloadKeyboardLayout(plain);
+            if (!restored) Log.Warn("DAW", "直投 Cubase：輸入法未能還原");
+        }
+
+        if (await SwitchLayoutAsync(hwnd, tid, plain).ConfigureAwait(false))
+        {
+            Log.Info("DAW", $"直投 Cubase：已暫時切到英文鍵盤 臨時載入={temporary}");
+            return (true, Restore);
+        }
+        await Restore().ConfigureAwait(false);
+        return (false, null);
+    }
+
+    private static async Task<bool> SwitchLayoutAsync(IntPtr hwnd, uint threadId, IntPtr layout)
+    {
+        PostMessage(hwnd, WmInputLangChangeRequest, IntPtr.Zero, layout);
+        for (int i = 0; i < 25; i++)
+        {
+            if (GetKeyboardLayout(threadId) == layout) return true;
+            await Task.Delay(40).ConfigureAwait(false);
+        }
+        return false;
+    }
+
+    /// <summary>輸入法組字窗與工具提示會短暫出現在 Cubase 程序裡，不可當成對話框。</summary>
+    internal static bool IsTransientWindowClass(string cls) =>
+        cls.Equals("IME", StringComparison.OrdinalIgnoreCase) ||
+        cls.StartsWith("MSCTF", StringComparison.OrdinalIgnoreCase) ||
+        cls.StartsWith("Cicero", StringComparison.OrdinalIgnoreCase) ||
+        cls.StartsWith("tooltips_class", StringComparison.OrdinalIgnoreCase) ||
+        cls.Equals("SysShadow", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<IntPtr> WaitForOpenFileDialogAsync(uint targetPid, int timeoutMs, CancellationToken ct)
     {
@@ -1351,7 +1536,7 @@ public static class DawSpotter
                 if (!IsWindowVisible(hwnd)) return true;
                 GetWindowThreadProcessId(hwnd, out uint pid);
                 if (pid != targetPid) return true;
-                if (!beforeWins.Contains(hwnd))
+                if (!beforeWins.Contains(hwnd) && !IsTransientWindowClass(WindowClass(hwnd)))
                 {
                     found = hwnd;
                     return false;
@@ -1359,7 +1544,12 @@ public static class DawSpotter
                 return true;
             }, IntPtr.Zero);
 
-            if (found != IntPtr.Zero) return found;
+            // 對話框要真的取得焦點才算數，之後才會對它按 Enter
+            if (found != IntPtr.Zero)
+            {
+                if (GetForegroundWindow() == found) return found;
+                BringWindowToFront(found);
+            }
             await Task.Delay(40, ct).ConfigureAwait(false);
         }
         return IntPtr.Zero;

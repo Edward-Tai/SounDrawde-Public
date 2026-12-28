@@ -314,7 +314,7 @@ public partial class MainWindow
                 return;
             }
 
-            if (res.NeedsCubaseHotkeySetup)
+            if (res.NeedsCubaseHotkeySetup || res.CubaseInterrupted)
             {
                 try
                 {
@@ -326,8 +326,8 @@ public partial class MainWindow
 
                 MessageDialog.Show(
                     this,
-                    "需要设置 Cubase 快捷键",
-                    res.Message + "\n\n（已先将准备好的音频文件复制到剪贴板作为备用。）");
+                    res.CubaseInterrupted ? Services.Lang.T("直投 Cubase 没有完成") : "需要设置 Cubase 快捷键",
+                    Services.Lang.T(res.Message) + "\n\n" + Services.Lang.T("（已先将准备好的音频文件复制到剪贴板作为备用。）"));
                 return;
             }
 

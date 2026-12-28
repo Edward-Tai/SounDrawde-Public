@@ -2120,6 +2120,23 @@ Console.WriteLine("Batch4E_DawSpotter");
         "</list></item></list></KeyCommands>";
     Eq("ParseCubaseAddAudioTrackHotkeyFromXml 無 mono 時退回 Audio", "Ctrl+Shift+T",
         DawSpotter.ParseCubaseAddAudioTrackHotkeyFromXml(xmlAddTrackNoMono, preferMono: true));
+
+    // 7. 挑選 Cubase 專案視窗與避開輸入法
+    Eq("專案視窗優先", 3, DawSpotter.RankCubaseWindow("Cubase Pro Project - Untitled1", false));
+    Eq("Nuendo 專案視窗", 3, DawSpotter.RankCubaseWindow("Nuendo Project - Mix", false));
+    Eq("專案名稱含 Transport 或 Hub 仍是專案視窗", 3, DawSpotter.RankCubaseWindow("Cubase Pro Project - Transport Hub", false));
+    Eq("Hub 不可當成專案", 0, DawSpotter.RankCubaseWindow("Cubase Pro Hub ", false));
+    Eq("舊版 Hub 不可當成專案", 0, DawSpotter.RankCubaseWindow("Steinberg Hub", false));
+    Eq("MixConsole 不可當成專案", 0, DawSpotter.RankCubaseWindow("MixConsole - Untitled1", false));
+    Eq("外掛附屬視窗不可當成專案", 0, DawSpotter.RankCubaseWindow("Kontakt 8", true));
+    Eq("認不出來的獨立視窗排最後", 1, DawSpotter.RankCubaseWindow("Untitled1", false));
+    Check("注音、日文、韓文鍵盤需停用輸入法", DawSpotter.IsImeLayout(0x04040404) && DawSpotter.IsImeLayout(0x04110411) && DawSpotter.IsImeLayout(0x04120412));
+    Check("舊式輸入法代碼（負值）也能判斷", DawSpotter.IsImeLayout(unchecked((int)0xE0080404)));
+    Check("英文與德文鍵盤不處理", !DawSpotter.IsImeLayout(0x04090409) && !DawSpotter.IsImeLayout(0x04070407));
+    Eq("挑選英文鍵盤", 0x04090409L, DawSpotter.PickPlainLayout(new long[] { 0x04040404, 0x04090409, 0x04110411 }));
+    Eq("沒有英文鍵盤時為 0", 0L, DawSpotter.PickPlainLayout(new long[] { 0x04040404, 0x04110411 }));
+    Check("輸入法組字窗不是對話框", DawSpotter.IsTransientWindowClass("CiceroUIWndFrame") && DawSpotter.IsTransientWindowClass("MSCTFIME UI") && DawSpotter.IsTransientWindowClass("IME"));
+    Check("Cubase 視窗與標準對話框不排除", !DawSpotter.IsTransientWindowClass("SteinbergWindowClass") && !DawSpotter.IsTransientWindowClass("#32770"));
 }
 
 // ── 第 5 批：快捷鍵管理 ShortcutRegistry ─────────────────────────────
