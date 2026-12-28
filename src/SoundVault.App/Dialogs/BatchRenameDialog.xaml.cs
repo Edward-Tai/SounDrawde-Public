@@ -17,19 +17,19 @@ public partial class BatchRenameDialog : Window
     }
 
     private readonly List<AssetItem> _items;
-    private readonly string _libName;
+    private readonly Func<AssetItem, string> _libNameOf;
     private readonly string _template;
 
     /// <summary>真正要改的清单：文件名（不含扩展名）。跳过项不在里面。</summary>
     public List<(AssetItem Item, string NewName)> Plan { get; } = new();
     public int Skipped { get; private set; }
 
-    public BatchRenameDialog(List<AssetItem> items, string libName, string template)
+    public BatchRenameDialog(List<AssetItem> items, Func<AssetItem, string> libNameOf, string template)
     {
         InitializeComponent();
 
         _items = items;
-        _libName = libName;
+        _libNameOf = libNameOf;
         _template = template;
 
         TitleText.Text = Lang.T($"批量重命名 {items.Count} 个文件");
@@ -46,9 +46,9 @@ public partial class BatchRenameDialog : Window
         Loaded += (_, _) => { TemplateBox.Focus(); TemplateBox.SelectAll(); };
     }
 
-    public static BatchRenameDialog? Ask(Window? owner, List<AssetItem> items, string libName, string template)
+    public static BatchRenameDialog? Ask(Window? owner, List<AssetItem> items, Func<AssetItem, string> libNameOf, string template)
     {
-        var dlg = new BatchRenameDialog(items, libName, template) { Owner = owner };
+        var dlg = new BatchRenameDialog(items, libNameOf, template) { Owner = owner };
         if (owner is null || !owner.IsLoaded) dlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         return dlg.ShowDialog() == true ? dlg : null;
     }
@@ -68,7 +68,7 @@ public partial class BatchRenameDialog : Window
             var ext = Path.GetExtension(a.FilePath);
 
             string baseName;
-            try { baseName = ExportNames.Expand(_template, n, a, _libName); }
+            try { baseName = ExportNames.Expand(_template, n, a, _libNameOf(a)); }
             catch { baseName = a.DisplayName; }
 
             if (string.IsNullOrWhiteSpace(baseName)) baseName = a.DisplayName;

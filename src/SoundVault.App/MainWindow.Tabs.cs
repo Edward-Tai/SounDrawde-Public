@@ -338,19 +338,12 @@ public partial class MainWindow
     /// <summary>按文件夹路径反推它属于哪个库（取最长前缀匹配）。</summary>
     private string LibraryRootOfPath(string folderPath)
     {
-        if (string.IsNullOrEmpty(folderPath)) return "";
-
-        string best = "";
-
-        foreach (var root in _libs.Keys)
-        {
-            if (root.Length == 0) continue;
-            if (!SearchHitFolders.IsUnderOrSame(folderPath, root)) continue;
-            if (root.Length > best.Length) best = root;
-        }
-
-        return best;
+        return ExportNames.OwnerRoot(folderPath, _libs.Keys);
     }
+
+    /// <summary>音檔所屬音效庫的名稱；不在任何庫裡時為空字串。</summary>
+    private string LibraryNameOf(AssetItem a) =>
+        _libs.TryGetValue(LibraryRootOfPath(a.FilePath), out var lib) ? lib.Name : "";
 
     private void OpenViewInNewTab(ViewTab state)
     {

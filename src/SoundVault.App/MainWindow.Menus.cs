@@ -456,7 +456,7 @@ public partial class MainWindow
         int folders = items.Select(i => Path.GetDirectoryName(i.FilePath)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
         // 导出选项：命名模板 + 是否保留目录结构（跨文件夹时默认勾上）
-        var options = ExportDialog.Ask(this, items.Count, items[0], _lib?.Name ?? "", folders > 1,
+        var options = ExportDialog.Ask(this, items.Count, items[0], LibraryNameOf(items[0]), folders > 1,
                                        string.IsNullOrWhiteSpace(_store.ExportTemplate) ? ExportNames.DefaultTemplate : _store.ExportTemplate);
         if (options is null) return;
 
@@ -509,7 +509,6 @@ public partial class MainWindow
         };
 
         Services.Log.Info("导出", $"开始 目标={targetDir} 数量={items.Count} 保留结构={keepStructure} 模板={template}");
-        string libRoot = _lib?.RootPath ?? "";
         int n = 0;
         bool cancelled = false;
 
@@ -521,7 +520,8 @@ public partial class MainWindow
             n++;
 
             var ext = Path.GetExtension(a.FilePath);
-            var rel = libRoot.Length > 0 ? Path.GetRelativePath(libRoot, a.FilePath) : a.FileName;
+            var rel = ExportNames.RelativePath(LibraryRootOfPath(a.FilePath), a.FilePath);
+            var libName = LibraryNameOf(a);
 
             string destDir = targetDir;
             if (keepStructure)
@@ -531,7 +531,7 @@ public partial class MainWindow
             }
             Directory.CreateDirectory(destDir);
 
-            var dest = UniquePath(destDir, ExportNames.Expand(template, n, a, _lib?.Name ?? ""), ext);
+            var dest = UniquePath(destDir, ExportNames.Expand(template, n, a, libName), ext);
             File.Copy(a.FilePath, dest, overwrite: false);
 
             var info = WavReader.TryRead(a.FilePath);
@@ -539,7 +539,7 @@ public partial class MainWindow
                 n.ToString(),
                 Csv(Path.GetFileName(dest)),
                 Csv(a.DisplayName),
-                Csv(_lib?.Name ?? ""),
+                Csv(libName),
                 Csv(rel),
                 (a.DurationMs / 1000.0).ToString("0.00"),
                 info?.SampleRate.ToString() ?? "",
@@ -707,7 +707,7 @@ public partial class MainWindow
             return;
         }
 
-        var dlg = BatchRenameDialog.Ask(this, items, _lib?.Name ?? "",
+        var dlg = BatchRenameDialog.Ask(this, items, LibraryNameOf,
                                         string.IsNullOrWhiteSpace(_store.ExportTemplate) ? "{n:00}_{name}" : _store.ExportTemplate);
         if (dlg is null || dlg.Plan.Count == 0) return;
 

@@ -23,7 +23,8 @@ public partial class MainWindow
     private List<(string Label, FolderItem? Target, Action? Act)> TrailFor(FolderItem? node)
     {
         var trail = new List<(string, FolderItem?, Action?)>();
-        var root = _lib?.Root;
+        // 依資料夾本身判斷屬於哪個庫：_lib 只在點過庫根時才會更新，直接點子資料夾時可能是空的或另一個庫
+        var root = ((node is null ? null : LibraryOf(node)) ?? _lib)?.Root;
         if (root is null) return trail;
 
         trail.Add((ShortLabel(root.Name, 20), root, null));

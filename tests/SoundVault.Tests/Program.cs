@@ -173,6 +173,13 @@ Console.WriteLine("ExportNames");
     Eq("sr 占位", "96k", ExportNames.Expand("{sr}", 1, a, "古风"));
     Eq("lib 占位", "古风", ExportNames.Expand("{lib}", 1, a, "古风"));
     Eq("非法字符被替换", "a_b", ExportNames.Expand("a/b", 1, a, "古风"));
+
+    string[] roots = { @"D:\Lib", @"D:\Lib\Sub", @"D:\Percs" };
+    Eq("所屬音效庫取最長符合", @"D:\Lib\Sub", ExportNames.OwnerRoot(@"D:\Lib\Sub\x\a.wav", roots));
+    Eq("所屬音效庫不受名稱前綴影響", "", ExportNames.OwnerRoot(@"D:\Library2\a.wav", roots));
+    Eq("匯出相對路徑保留結構", @"Main\Boom\a.wav", ExportNames.RelativePath(@"D:\Lib", @"D:\Lib\Main\Boom\a.wav"));
+    Eq("音效庫不對時只用檔名，不跳出目標資料夾", "a.wav", ExportNames.RelativePath(@"D:\Percs", @"D:\Lib\Main\a.wav"));
+    Eq("沒有音效庫時只用檔名", "a.wav", ExportNames.RelativePath("", @"D:\Lib\Main\a.wav"));
 }
 
 // ── 响度（LUFS）─────────────────────────────────────────────

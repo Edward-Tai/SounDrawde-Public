@@ -30,6 +30,26 @@ public static class ExportNames
         return s.Length == 0 ? $"{n:00}_{Sanitize(a.DisplayName)}" : s;
     }
 
+    /// <summary>路徑屬於哪個音效庫（取最長的符合項）；都不屬於時為空字串。</summary>
+    public static string OwnerRoot(string path, IEnumerable<string> roots)
+    {
+        string best = "";
+        if (string.IsNullOrEmpty(path)) return best;
+
+        foreach (var root in roots)
+            if (root.Length > best.Length && SearchHitFolders.IsUnderOrSame(path, root)) best = root;
+        return best;
+    }
+
+    /// <summary>
+    /// 音檔相對於音效庫的路徑；不在該庫底下時只回傳檔名。
+    /// 不可直接用 GetRelativePath：庫不對時會得到「..\」，匯出就會寫到目標資料夾之外。
+    /// </summary>
+    public static string RelativePath(string libRoot, string filePath) =>
+        libRoot.Length > 0 && SearchHitFolders.IsUnderOrSame(filePath, libRoot)
+            ? Path.GetRelativePath(libRoot, filePath)
+            : Path.GetFileName(filePath);
+
     private static string Sanitize(string name)
     {
         foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
