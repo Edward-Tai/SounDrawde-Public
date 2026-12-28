@@ -16,6 +16,40 @@ $appDir = Join-Path $dist "app"
 $zip   = Join-Path $build "payload.zip"
 $setupDir = Join-Path $build "setup"
 
+# ── ⓪a 紅線防呆閘門（不依賴人工記憶）────────────────────────
+Write-Host "==> 紅線防呆檢查" -ForegroundColor Cyan
+$aiCfg = Join-Path $root "ai-engine\config.json"
+if (Test-Path $aiCfg) {
+    throw "紅線攔截：發現 ai-engine\config.json（會導致 AI 退回單庫模式）。請先移除後再建置。"
+}
+if (-not $PSBoundParameters.ContainsKey('Version')) {
+    $verChecks = @(
+        @{ Path = "src\SoundVault.App\SoundVault.App.csproj";           Pattern = '<Version>([^<]+)</Version>' },
+        @{ Path = "src\SoundVault.Setup\SoundVault.Setup.csproj";       Pattern = '<Version>([^<]+)</Version>' },
+        @{ Path = "src\SoundVault.Uninstall\SoundVault.Uninstall.csproj"; Pattern = '<Version>([^<]+)</Version>' },
+        @{ Path = "src\SoundVault.Setup\SetupWindow.xaml";              Pattern = 'x:Name="SideVersion"\s+Text="v([^"]+)"' }
+    )
+    $verMismatch = @()
+    foreach ($vc in $verChecks) {
+        $fullPath = Join-Path $root $vc.Path
+        if (-not (Test-Path $fullPath)) {
+            $verMismatch += "$($vc.Path) (檔案不存在)"
+            continue
+        }
+        $content = [System.IO.File]::ReadAllText($fullPath, [System.Text.Encoding]::UTF8)
+        $m = [regex]::Match($content, $vc.Pattern)
+        if (-not $m.Success) {
+            $verMismatch += "$($vc.Path) (找不到版本欄位)"
+        } elseif ($m.Groups[1].Value -ne $Version) {
+            $verMismatch += "$($vc.Path) = $($m.Groups[1].Value)（預期 $Version）"
+        }
+    }
+    if ($verMismatch.Count -gt 0) {
+        throw ("紅線攔截：版本號與 build.ps1 ($Version) 不一致：`n  - " + ($verMismatch -join "`n  - "))
+    }
+}
+Write-Host "    紅線防呆檢查通過 (v$Version)" -ForegroundColor Green
+
 # ── ⓪ UI 规范检查（硬门槛不为 0 就停，别把"草台"打进安装包）───
 Write-Host "==> UI 规范检查" -ForegroundColor Cyan
 $audit = Join-Path $root "tools\ui-audit\ui-audit.py"
