@@ -1062,8 +1062,8 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0" Height="28" CornerRadius="{DynamicResource R8}" Background="{DynamicResource SurfaceRaised}"
-                            BorderThickness="1"
+                    <Border x:Name="SearchSlot" Grid.Column="0" Height="28" CornerRadius="{DynamicResource R8}" Background="{DynamicResource SurfaceRaised}"
+                            BorderThickness="1" SizeChanged="SearchSlot_SizeChanged"
                             ToolTip="打字搜名字 / 拼音首字母；也支持过滤语法：&#x0A;#标签 · star:&gt;=4 · dur:&lt;2s · sr:&gt;48k · ch:2 · type:wav">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -1095,6 +1095,7 @@
                                          AutomationProperties.Name="搜索音效"
                                          TextChanged="SearchBox_TextChanged"
                                          PreviewMouseDown="SearchBox_PreviewMouseDown"
+                                         LostKeyboardFocus="SearchBox_LostKeyboardFocus"
                                          PreviewKeyDown="SearchBox_PreviewKeyDown"
                                          PreviewKeyUp="SearchBox_PreviewKeyUp"/>
                             </Grid>
@@ -2764,6 +2765,66 @@
                 </Grid>
             </Border>
         </Grid>
+
+        <!-- 搜尋歷史：浮在搜尋框正下方（位置與寬度由程式對齊 SearchSlot） -->
+        <Border x:Name="SearchHistoryPanel" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
+                Panel.ZIndex="{x:Static svc:ZLayers.Dropdown}" Padding="12,8"
+                Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1"
+                CornerRadius="{DynamicResource R8}">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource BtnText}" MinWidth="0" Focusable="False"
+                            Content="清空" FontSize="{DynamicResource FontSide}"
+                            ToolTip="清空搜索历史" AutomationProperties.Name="清空搜索历史"
+                            Click="SearchHistoryClear_Click"/>
+                    <TextBlock Text="搜索历史" FontSize="{DynamicResource FontCard}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border x:Name="SearchHistoryClip" ClipToBounds="True">
+                    <ItemsControl x:Name="SearchHistoryItems" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,8,8,0" Background="Transparent">
+                                    <Button x:Name="HistoryChip" Style="{StaticResource BtnPill}" Focusable="False"
+                                            ToolTip="{Binding}" AutomationProperties.Name="{Binding}"
+                                            Click="SearchHistoryItem_Click">
+                                        <TextBlock Text="{Binding}" MaxWidth="140" TextTrimming="CharacterEllipsis"/>
+                                    </Button>
+                                    <!-- 滑到紀錄上才出現；往外凸出一點，貼著膠囊右上角 -->
+                                    <Button x:Name="HistoryRemove" Style="{StaticResource IconBtn}" Visibility="Collapsed"
+                                            Width="16" Height="16" MinWidth="0" Margin="0,-8,-8,0"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            svc:Ui.Corner="{DynamicResource R8}" FontSize="{DynamicResource FontListBadge}"
+                                            Background="{DynamicResource TextTertiary}" Foreground="{DynamicResource WindowBg}"
+                                            Content="&#xE711;" ToolTip="删除这条记录" AutomationProperties.Name="删除这条记录"
+                                            Click="SearchHistoryRemove_Click"/>
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="HistoryChip" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        <Setter TargetName="HistoryRemove" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+                <Button x:Name="SearchHistoryMoreBtn" Style="{StaticResource BtnText}" Focusable="False"
+                        HorizontalAlignment="Center" Margin="0,4,0,0" Click="SearchHistoryMore_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="SearchHistoryMoreText" Text="展开更多" FontSize="{DynamicResource FontSide}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock x:Name="SearchHistoryMoreIcon" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets"
+                                   FontSize="{DynamicResource FontListBadge}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
 
         <!-- Toast：轻提示（收藏、打标、扫描完成…），2 秒后自己淡出，不挡鼠标 -->
 

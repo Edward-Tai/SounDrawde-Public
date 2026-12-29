@@ -204,6 +204,9 @@ public sealed class Store
     /// <summary>搜索框下面的常用词，最多 12 个。</summary>
     public List<string> QuickTerms { get; set; } = new() { "转场", "冲击", "脚步", "雨", "氛围", "钢琴", "中国风" };
 
+    /// <summary>搜尋歷史（最新在前；單機狀態，不跨機同步）。</summary>
+    public List<string> SearchHistory { get; set; } = new();
+
     /// <summary>每个排序键各自的升降方向（键在，值 true = 降序）。</summary>
     public Dictionary<string, bool> SortDirs { get; set; } = new();
 

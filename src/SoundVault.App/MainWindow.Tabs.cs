@@ -673,14 +673,18 @@ public partial class MainWindow
         }
 
         // `~` 开头或点亮「AI 白话」胶囊 → 走 CLAP2-Large + GLAP 白话搜音
-        if (q.StartsWith("~", StringComparison.Ordinal) && q.Length > 1)
+        SubmitSearch(q, _aiTextMode || SearchHistory.IsAi(q));
+    }
+
+    /// <summary>送出一次搜尋並記入搜尋歷史（按 Enter 或點選歷史紀錄）。</summary>
+    private void SubmitSearch(string q, bool ai)
+    {
+        HideSearchHistory();
+        RecordSearchHistory(q, ai);
+
+        if (ai)
         {
-            _ = RunSemanticTextSearchAsync(q[1..].Trim());
-            return;
-        }
-        if (_aiTextMode)
-        {
-            _ = RunSemanticTextSearchAsync(q);
+            _ = RunSemanticTextSearchAsync(SearchHistory.IsAi(q) ? q[1..].Trim() : q);
             return;
         }
 

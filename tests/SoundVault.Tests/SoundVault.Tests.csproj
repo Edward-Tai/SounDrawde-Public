@@ -79,6 +79,7 @@
     <Compile Include="..\..\src\SoundVault.App\Services\GroupFolderResolver.cs" Link="Services\GroupFolderResolver.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SidebarReorder.cs" Link="Services\SidebarReorder.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\StripOrder.cs" Link="Services\StripOrder.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\SearchHistory.cs" Link="Services\SearchHistory.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ZoneKeyMap.cs" Link="Services\ZoneKeyMap.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ShortcutRegistry.cs" Link="Services\ShortcutRegistry.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SearchHitFolders.cs" Link="Services\SearchHitFolders.cs" />

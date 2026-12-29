@@ -3491,6 +3491,31 @@ Console.WriteLine("Lang.ApplyTo 動態數值不覆寫");
     Eq("中文標籤切回繁中正常", zhHant1, zhHant2);
 }
 
+Console.WriteLine("搜尋歷史");
+{
+    static string J(IEnumerable<string> l) => string.Join("|", l);
+    Eq("最新的排最前", "b|a", J(SearchHistory.Add(new[] { "a" }, " b ")));
+    Eq("重複者移到最前且不分大小寫", "RAIN|a", J(SearchHistory.Add(new[] { "a", "rain" }, "RAIN")));
+    Eq("空白不記", "a", J(SearchHistory.Add(new[] { "a" }, "  ")));
+    Eq("舊設定沒有清單也能記", "a", J(SearchHistory.Add(null, "a")));
+    Eq("AI 模式補上 ~", "~雨聲", J(SearchHistory.Add(null, "雨聲", ai: true)));
+    Eq("已有 ~ 不重複補", "~雨聲", J(SearchHistory.Add(new[] { "~雨聲" }, "~ 雨聲", ai: true)));
+    Eq("一般與 AI 搜尋分開記", "雨聲|~雨聲", J(SearchHistory.Add(new[] { "~雨聲" }, "雨聲")));
+    Check("單獨 ~ 不算 AI 搜尋", !SearchHistory.IsAi("~") && SearchHistory.IsAi("~雨"));
+    Eq("只刪指定那一筆", "a|c", J(SearchHistory.Remove(new[] { "a", "b", "c" }, "B")));
+
+    var source = Enumerable.Range(0, SearchHistory.MaxCount).Select(i => "q" + i).ToList();
+    var full = SearchHistory.Add(source, "new");
+    Check("超過上限時丟掉最舊的", full.Count == SearchHistory.MaxCount && full[0] == "new" && !full.Contains("q19"));
+    Check("不改動原清單", source.Count == SearchHistory.MaxCount && source[0] == "q0");
+    Check("搜尋歷史不進同步資料",
+        typeof(SyncPrefsPayload).GetProperty("SearchHistory") is null
+        && typeof(SyncOrganizePayload).GetProperty("SearchHistory") is null
+        && typeof(SyncTagsPayload).GetProperty("SearchHistory") is null);
+    var json = System.Text.Json.JsonSerializer.Serialize(new Store { SearchHistory = new List<string> { "雨", "~風" } });
+    Eq("存檔後可還原", "雨|~風", J(System.Text.Json.JsonSerializer.Deserialize<Store>(json)!.SearchHistory));
+}
+
 Console.WriteLine("StripOrder 與跨機同步");
 {
     var dTabs = StripOrder.DefaultSideTabs;

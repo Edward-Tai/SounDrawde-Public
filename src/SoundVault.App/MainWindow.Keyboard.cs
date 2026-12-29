@@ -96,6 +96,7 @@ public partial class MainWindow
         if (src is not null)
         {
             if (ReferenceEquals(src, focused) || IsDescendantOf(src, focused)) return;
+            if (IsDescendantOf(src, SearchHistoryPanel)) return;     // 點搜尋歷史時焦點留在搜尋框，面板才不會先收掉
             if (FindAncestor<System.Windows.Controls.Primitives.TextBoxBase>(src) is not null) return;
             if (FindAncestor<PasswordBox>(src) is not null) return;
             if (FindAncestor<MenuItem>(src) is not null || FindAncestor<ContextMenu>(src) is not null) return;

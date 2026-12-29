@@ -126,6 +126,7 @@ public partial class MainWindow
     private void SearchBox_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (!_aiTextMode) PreloadSearchItems();
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left) ShowSearchHistory();
     }
 
     private void ShowSearchLoading()

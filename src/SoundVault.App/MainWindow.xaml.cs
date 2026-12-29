@@ -2497,6 +2497,7 @@ public partial class MainWindow : Window
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         UpdateSearchAffordances();
+        if (!_suppressSearch) HideSearchHistory();      // 開始打字就收起
         if (!_suppressSearch && !_aiTextMode && SearchBox.Text.Length > 0 && !SearchBox.Text.StartsWith('~'))
             PreloadSearchItems();       // 開始打字就先備妥清單（AI 白話搜尋用不到）
         if (_imeComposing) return;      // 输入法组字中
@@ -2810,6 +2811,12 @@ public partial class MainWindow : Window
             if (e.Key == Key.ImeProcessed) { _imeComposing = true; return; }
             _imeComposing = false;
             if (e.Key != Key.Escape) return;
+            if (IsSearchHistoryOpen)            // Esc 先收搜尋歷史，不動目前的搜尋結果
+            {
+                HideSearchHistory();
+                e.Handled = true;
+                return;
+            }
             if (!ReferenceEquals(Keyboard.FocusedElement, SearchBox))
             {
                 FocusKeyboard(true);
