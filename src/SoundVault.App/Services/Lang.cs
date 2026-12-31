@@ -905,6 +905,7 @@ public static class Lang
         ["无法切换到 Cubase 工程窗口。请关闭 Cubase 中打开的对话框，再试一次。"] = "Couldn't switch to the Cubase project window. Close any open dialogs in Cubase and try again.",
         ["无法将 Cubase 暂时切换到英文键盘，中文输入法会拦截快捷键。请手动切换后再试一次。"] = "Couldn't switch Cubase to an English keyboard, so the input method would intercept shortcuts. Switch manually and try again.",
         ["Cubase「Add Track」对话框没有取得焦点，已停止操作。请检查 Cubase 窗口。"] = "The Cubase Add Track dialog didn't get focus, so the operation was stopped. Check the Cubase window.",
+        ["Cubase 没有响应导入快捷键，音频还没有导入。请点一下 Cubase 工程窗口，再试一次。"] = "Cubase didn't respond to the import shortcut, so the audio wasn't imported. Click the Cubase project window and try again.",
         ["Windows 阻止了送往 Cubase 的按键。如果 Cubase 以管理员身份运行，请改用一般方式启动。"] = "Windows blocked the keystrokes sent to Cubase. If Cubase is running as administrator, start it normally instead.",
         ["缩小到底部"] = "Minimize to the bottom",
         ["点击展开进度"] = "Click to show details",

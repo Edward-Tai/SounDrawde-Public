@@ -2135,6 +2135,16 @@ Console.WriteLine("Batch4E_DawSpotter");
     Check("英文與德文鍵盤不處理", !DawSpotter.IsImeLayout(0x04090409) && !DawSpotter.IsImeLayout(0x04070407));
     Eq("挑選英文鍵盤", 0x04090409L, DawSpotter.PickPlainLayout(new long[] { 0x04040404, 0x04090409, 0x04110411 }));
     Eq("沒有英文鍵盤時為 0", 0L, DawSpotter.PickPlainLayout(new long[] { 0x04040404, 0x04110411 }));
+    // 匯入快捷鍵要能先按住、之後才放開
+    static string Keys(IEnumerable<(ushort Vk, bool Up)> ks) => string.Join(" ", ks.Select(k => (k.Up ? "-" : "+") + k.Vk.ToString("X2")));
+    DawSpotter.TryParseHotkey("Ctrl+Shift+I", out var importHk);
+    var (hkPress, hkRelease) = DawSpotter.BuildHotkeySequence(importHk, new ushort[] { 0x47, 0 });
+    Eq("按下段先放開觸發鍵與修飾鍵，再按住組合鍵", "-47 -11 -12 -10 +11 +10 +49", Keys(hkPress));
+    Eq("放開段順序相反且全部放開", "-49 -10 -11", Keys(hkRelease));
+    DawSpotter.TryParseHotkey("V", out var addTrackHk);
+    var (vPress, vRelease) = DawSpotter.BuildHotkeySequence(addTrackHk, null);
+    Eq("沒有指定觸發鍵時放開 F", "-46 -11 -12 -10 +56", Keys(vPress));
+    Eq("單鍵快捷鍵只放開自己", "-56", Keys(vRelease));
     Check("輸入法組字窗不是對話框", DawSpotter.IsTransientWindowClass("CiceroUIWndFrame") && DawSpotter.IsTransientWindowClass("MSCTFIME UI") && DawSpotter.IsTransientWindowClass("IME"));
     Check("Cubase 視窗與標準對話框不排除", !DawSpotter.IsTransientWindowClass("SteinbergWindowClass") && !DawSpotter.IsTransientWindowClass("#32770"));
 }

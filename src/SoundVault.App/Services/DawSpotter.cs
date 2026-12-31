@@ -1044,16 +1044,14 @@ public static class DawSpotter
 
             foreach (var batch in batches)
             {
-                if (!await WaitCubaseReadyAsync(cubaseMainHwnd, targetPid, 2000, ct).ConfigureAwait(false))
-                    return CubaseStopped("匯入前專案視窗無法就緒", CubaseNotReadyText, totalInserted);
-                await Task.Delay(160, ct).ConfigureAwait(false);
-                if (!SendHotkey(hk, cfg.ReleaseTriggerVks))
-                    return CubaseStopped("匯入快捷鍵未送出", CubaseKeysBlockedText, totalInserted);
-
-                IntPtr dlgHwnd = await WaitForOpenFileDialogAsync(targetPid, 3500, ct).ConfigureAwait(false);
+                var (dlgHwnd, stopped) = await OpenImportDialogAsync(targetPid, cubaseMainHwnd, hk, cfg, totalInserted, ct).ConfigureAwait(false);
+                if (stopped is not null) return stopped;
                 if (dlgHwnd == IntPtr.Zero)
                 {
                     LogCubaseWindows("未出現匯入對話框", cubaseMainHwnd, targetPid);
+                    // 快捷鍵和 Cubase 的設定一致時，不要誤導使用者去改設定
+                    if (string.Equals(DetectCubaseImportHotkey(), hk.CanonicalName, StringComparison.OrdinalIgnoreCase))
+                        return CubaseStopped("匯入快捷鍵沒有反應", CubaseImportIgnoredText, totalInserted);
                     return new SpotResult(false, DawKind.Cubase,
                         $"已发送快捷键 {hk.CanonicalName}，但未检测到 Cubase 导入文件对话框。请确认该快捷键在 Cubase 中绑定为「File → Import Audio File」。",
                         NeedsCubaseHotkeySetup: true,
@@ -1216,6 +1214,23 @@ public static class DawSpotter
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint threadId, ref GUITHREADINFO info);
+
+    private const uint SmtoAbortIfHung = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GUITHREADINFO
+    {
+        public int cbSize;
+        public uint flags;
+        public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret;
+        public int left, top, right, bottom;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct INPUT
     {
@@ -1260,6 +1275,75 @@ public static class DawSpotter
         public ushort wParamH;
     }
 
+    /// <summary>
+    /// 送出匯入快捷鍵並等檔案對話框出現。剛新增音軌時 Cubase 還在忙，按鍵可能沒被處理，
+    /// 所以先等它閒下來、按住組合鍵直到有反應，仍沒反應就重試。
+    /// </summary>
+    private static async Task<(IntPtr Dialog, SpotResult? Stopped)> OpenImportDialogAsync(
+        uint targetPid, IntPtr mainHwnd, HotkeySpec hk, SpotConfig cfg, int inserted, CancellationToken ct)
+    {
+        const int attempts = 3;
+        for (int attempt = 1; attempt <= attempts; attempt++)
+        {
+            long busyMs = await WaitCubaseIdleAsync(mainHwnd, 5000, ct).ConfigureAwait(false);
+            if (attempt > 1)
+            {
+                // 上一次的按鍵可能只是比較晚生效，已經開啟就不可再按
+                IntPtr late = await WaitForOpenFileDialogAsync(targetPid, 100, ct).ConfigureAwait(false);
+                if (late != IntPtr.Zero) return (late, null);
+            }
+            if (!await WaitCubaseReadyAsync(mainHwnd, targetPid, 2000, ct).ConfigureAwait(false))
+                return (IntPtr.Zero, CubaseStopped("匯入前專案視窗無法就緒", CubaseNotReadyText, inserted));
+            await Task.Delay(160, ct).ConfigureAwait(false);
+
+            var (press, release) = BuildHotkeySequence(hk, cfg.ReleaseTriggerVks);
+            IntPtr dlg;
+            try
+            {
+                if (!SendKeys(press))
+                    return (IntPtr.Zero, CubaseStopped("匯入快捷鍵未送出", CubaseKeysBlockedText, inserted));
+                dlg = await WaitForOpenFileDialogAsync(targetPid, 600, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                SendKeys(release); // 無論如何都要放開，避免 Ctrl／Shift 卡住
+            }
+            if (dlg == IntPtr.Zero)
+                dlg = await WaitForOpenFileDialogAsync(targetPid, attempt < attempts ? 1200 : 2900, ct).ConfigureAwait(false);
+
+            if (attempt > 1 || busyMs > 500 || dlg == IntPtr.Zero)
+                Log.Info("DAW", $"直投 Cubase：匯入快捷鍵第 {attempt} 次 成功={dlg != IntPtr.Zero} 等待閒置={busyMs}ms 焦點={FocusClass(mainHwnd)}");
+            if (dlg != IntPtr.Zero) return (dlg, null);
+        }
+        return (IntPtr.Zero, null);
+    }
+
+    /// <summary>等 Cubase 連續幾次都立刻回應（不再忙著建軌），回傳等了多久；逾時也會返回。</summary>
+    private static async Task<long> WaitCubaseIdleAsync(IntPtr hwnd, int timeoutMs, CancellationToken ct)
+    {
+        var total = Stopwatch.StartNew();
+        int quick = 0;
+        while (quick < 4 && total.ElapsedMilliseconds < timeoutMs)
+        {
+            bool ok = await Task.Run(() =>
+            {
+                var sw = Stopwatch.StartNew();
+                return SendMessageTimeout(hwnd, 0, IntPtr.Zero, IntPtr.Zero, SmtoAbortIfHung, 300, out _) != IntPtr.Zero &&
+                       sw.ElapsedMilliseconds < 60;
+            }, ct).ConfigureAwait(false);
+            quick = ok ? quick + 1 : 0;
+            await Task.Delay(50, ct).ConfigureAwait(false);
+        }
+        return total.ElapsedMilliseconds;
+    }
+
+    private static string FocusClass(IntPtr hwnd)
+    {
+        var info = new GUITHREADINFO { cbSize = Marshal.SizeOf<GUITHREADINFO>() };
+        uint tid = GetWindowThreadProcessId(hwnd, out _);
+        return GetGUIThreadInfo(tid, ref info) && info.hwndFocus != IntPtr.Zero ? WindowClass(info.hwndFocus) : "無";
+    }
+
     private static INPUT MakeKeyInput(ushort vk, bool keyUp) => new()
     {
         type = InputKeyboard,
@@ -1273,33 +1357,40 @@ public static class DawSpotter
         }
     };
 
+    /// <summary>
+    /// 把快捷鍵拆成「按下」與「放開」兩段。按下前先放開觸發直投時可能還按著的實際快捷鍵
+    /// （未指定時退回 F）與修飾鍵；放開的順序與按下相反。
+    /// </summary>
+    internal static (List<(ushort Vk, bool Up)> Press, List<(ushort Vk, bool Up)> Release) BuildHotkeySequence(
+        HotkeySpec hk, ushort[]? releaseVks)
+    {
+        var press = new List<(ushort Vk, bool Up)>(16);
+        if (releaseVks is { Length: > 0 }) press.AddRange(releaseVks.Where(vk => vk != 0).Select(vk => (vk, true)));
+        else press.Add((VkF, true));
+        press.Add((VkControl, true));
+        press.Add((VkMenu, true));
+        press.Add((VkShift, true));
+
+        var held = new List<ushort>(4);
+        if (hk.Ctrl) held.Add(VkControl);
+        if (hk.Alt) held.Add(VkMenu);
+        if (hk.Shift) held.Add(VkShift);
+        held.Add(hk.VirtualKey);
+        press.AddRange(held.Select(vk => (vk, false)));
+        return (press, held.AsEnumerable().Reverse().Select(vk => (vk, true)).ToList());
+    }
+
+    private static bool SendKeys(List<(ushort Vk, bool Up)> keys)
+    {
+        var inputs = keys.Select(k => MakeKeyInput(k.Vk, k.Up)).ToArray();
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == inputs.Length;
+    }
+
     private static bool SendHotkey(HotkeySpec hk, ushort[]? releaseVks = null)
     {
-        var inputs = new List<INPUT>(16);
-        // 先釋放觸發直投時可能還按著的實際快捷鍵（未指定時退回 F）與修飾鍵
-        if (releaseVks is { Length: > 0 })
-        {
-            foreach (var vk in releaseVks)
-            {
-                if (vk != 0) inputs.Add(MakeKeyInput(vk, true));
-            }
-        }
-        else
-        {
-            inputs.Add(MakeKeyInput(VkF, true));
-        }
-        inputs.Add(MakeKeyInput(VkControl, true));
-        inputs.Add(MakeKeyInput(VkMenu, true));
-        inputs.Add(MakeKeyInput(VkShift, true));
-        if (hk.Ctrl) inputs.Add(MakeKeyInput(VkControl, false));
-        if (hk.Alt) inputs.Add(MakeKeyInput(VkMenu, false));
-        if (hk.Shift) inputs.Add(MakeKeyInput(VkShift, false));
-        inputs.Add(MakeKeyInput(hk.VirtualKey, false));
-        inputs.Add(MakeKeyInput(hk.VirtualKey, true));
-        if (hk.Shift) inputs.Add(MakeKeyInput(VkShift, true));
-        if (hk.Alt) inputs.Add(MakeKeyInput(VkMenu, true));
-        if (hk.Ctrl) inputs.Add(MakeKeyInput(VkControl, true));
-        return SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<INPUT>()) == inputs.Count;
+        var (press, release) = BuildHotkeySequence(hk, releaseVks);
+        press.AddRange(release);
+        return SendKeys(press);
     }
 
     private static void SendSingleKey(ushort vk)
@@ -1319,6 +1410,7 @@ public static class DawSpotter
         catch { }
     }
 
+    private const string CubaseImportIgnoredText = "Cubase 没有响应导入快捷键，音频还没有导入。请点一下 Cubase 工程窗口，再试一次。";
     private const string CubaseKeysBlockedText = "Windows 阻止了送往 Cubase 的按键。如果 Cubase 以管理员身份运行，请改用一般方式启动。";
 
     private static string WindowTitle(IntPtr hwnd)
