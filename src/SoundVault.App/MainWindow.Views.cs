@@ -176,7 +176,7 @@ public partial class MainWindow
             sTrail.AddRange(TrailFor(null));
             ShowCrumbs(sTrail);
             if (shouldSyncSidebar) SyncSidebarSelection(lib.Root);
-            RecordFolderNav(isLibrary: true, libRoot: root, folderPath: root, title: $"{lib.Name} · {activeQ}", searchQuery: activeQ);
+            TrackLocation();
             SyncActiveTabFromView();
             return;
         }
@@ -213,7 +213,7 @@ public partial class MainWindow
 
         ShowCrumbs(TrailFor(null));
         if (shouldSyncSidebar) SyncSidebarSelection(lib.Root);
-        RecordFolderNav(isLibrary: true, libRoot: root, folderPath: root, title: lib.Name);
+        TrackLocation();
     }
     private void ApplyContentLayout(bool showFolders, bool showAssets, bool showTags = false)
     {
@@ -322,7 +322,7 @@ public partial class MainWindow
             if (shouldSyncSidebar && !ReferenceEquals(FolderList.SelectedItem, folder))
                 SyncSidebarSelection(folder);
 
-            RecordFolderNav(isLibrary: false, libRoot: _viewLibRoot, folderPath: folder.Path, title: $"{folder.Name} · {activeQ}", searchQuery: activeQ);
+            TrackLocation();
             SyncActiveTabFromView();
             return;
         }
@@ -362,7 +362,7 @@ public partial class MainWindow
             ShowEmptyView("这个文件夹里没有音频", "把工具栏的「深度」打开，可以把子文件夹里的音效也列出来。", "\uE8B7",
                 _deep ? null : "开启深度", _deep ? null : () => { if (!_deep) ToggleDeepMode(); });
         else HideEmptyViews();
-        RecordFolderNav(isLibrary: false, libRoot: _viewLibRoot, folderPath: folder.Path, title: folder.Name);
+        TrackLocation();
     }
     private void LoadAllView()
     {
@@ -391,6 +391,8 @@ public partial class MainWindow
         _globalScope = true;                  // 快捷入口 = 全部库，不只当前这个
         _viewLibRoot = "*";
         _currentFolder = null;
+        _currentCollection = null;
+        _collectionDir = null;
 
         PrepareQuickView(Lang.T("全部音档"));
         if (ShouldLoadAllInBackground()) BeginAllViewLoad(refreshing);
@@ -406,7 +408,7 @@ public partial class MainWindow
             try { FolderList.SelectedItem = _allFilesNode; }
             finally { _suppressSidebar = old; }
         }
-        RecordAllNav();
+        TrackLocation();
         if (createdTab) { SyncActiveTabFromView(); CaptureActiveTab(); SaveTabs(); }
     }
     private bool _preserveSimilarOrder;
@@ -569,6 +571,7 @@ public partial class MainWindow
         if (onlyPaths is null && titleOverride is null && onlyFolders is null && !BeginView("fav|q:" + activeQ)) return;
         EnsureActiveTabForContent(string.IsNullOrWhiteSpace(titleOverride) ? "收藏" : titleOverride);
         if (onlyPaths is null && onlyFolders is null) _currentFavFolder = null;
+        else InvalidateViewSig();      // 單一收藏夾沒有自己的指紋；留著上一個檢視的，點回那裡會被當成沒變而不載入
 
         if (_libs.Count == 0)
         {
@@ -681,6 +684,7 @@ public partial class MainWindow
                          "去浏览全部音效", () => LoadAllView());
             else HideEmptyViews();
         });
+        TrackLocation();
     }
     private void PrepareQuickView(string title)
     {
@@ -898,61 +902,53 @@ public partial class MainWindow
         EmptyView.Visibility = Visibility.Visible;
         EmptyState.Visibility = Visibility.Collapsed;
     }
+    /// <summary>某個音效庫的內容變了：正在看的清單若涵蓋它就重新整理。AI 結果是一次查詢的答案，不跟著變。</summary>
     private void ReloadCurrentView(string root)
     {
         // 0 分頁空態：同步／重掃觸發的重載不得擅自開分頁，否則空白提示會被沖掉
-        if (_viewKind == ViewKind.None) return;
+        if (_viewKind is ViewKind.None or ViewKind.Similar) return;
 
-        bool sameLib = string.Equals(_viewLibRoot, root, StringComparison.OrdinalIgnoreCase);
-        if (!sameLib && !(_globalScope && IsSearchActive))
+        bool covers = _globalScope || _viewLibRoot == "*"
+                      || string.Equals(_viewLibRoot, root, StringComparison.OrdinalIgnoreCase);
+        if (!covers)
         {
             // 在其他庫進行重掃時，若正在搜尋中，仍須同步刷新側欄的命中色塊
             if (IsSearchActive) EnsureGlobalSearchHits(_activeSearchQuery);
             return;
         }
-        if (IsSearchActive)
-        {
-            // 清單失效時留著目前結果，背景重建好再換上，不讓畫面先變空白
-            if (ShouldLoadAllInBackground()) WaitForSearchData();
-            else RefreshSearchView();
-            return;
-        }
-        if (_searchMode) { LoadSearchView(); UpdateSearchStat(); return; }
+        // 清單失效時留著目前結果，背景重建好再換上，不讓畫面先變空白
+        if (IsSearchActive && ShouldLoadAllInBackground()) { WaitForSearchData(); return; }
 
-        switch (_viewKind)
-        {
-            case ViewKind.Folder when _currentFolder is not null: OpenFolder(_currentFolder); break;
-            case ViewKind.All: LoadAllView(); break;
-            case ViewKind.Recent: LoadRecentView(); break;
-            case ViewKind.Favorites: LoadFavoritesView(); break;
-            case ViewKind.TagDetail when _currentTag is not null: OpenTag(_currentTag); break;
-            case ViewKind.Tags: LoadTagsView(); break;
-            case ViewKind.Groups: _viewSig = ""; ShowGroupsLanding(); break;
-            case ViewKind.Ucs: LoadUcsView(_ucsCat, _ucsSub); break;
-            default: if (_lib is not null) ShowLibrary(_lib.RootPath); break;
-        }
+        double offset = AssetScrollViewer?.VerticalOffset ?? 0;
+        var selected = _selected.Select(a => a.FilePath).ToList();
+        RefreshInPlace();
+        // 背景載入的清單由載入完成那一刻負責保住現場
+        if (!_allViewPending && !_searchWaiting) RestoreScene(offset, selected);
     }
 
-    /// <summary>以目前的關鍵字與範圍重新整理搜尋結果與左欄命中標記。</summary>
-    private void RefreshSearchView()
+    /// <summary>照目前的檢視位置重新載入一次：停在原位、不留瀏覽紀錄。位置已不存在時退到上層。</summary>
+    private void RefreshInPlace()
     {
-        InvalidateViewSig();
-        if (_viewKind is not (ViewKind.Folder or ViewKind.Library or ViewKind.Collection or ViewKind.Favorites or ViewKind.Ucs))
+        bool prevSuppress = _navSuppress;
+        _navSuppress = true;
+        try
         {
-            // 全庫範圍：命中標記直接取用篩選結果，不必整庫比對兩次
-            LoadSearchView();
-            EnsureGlobalSearchHits(_activeSearchQuery, _lastFilterResult);
-            UpdateSearchStat();
-            return;
-        }
+            InvalidateViewSig();
+            switch (_viewKind)
+            {
+                case ViewKind.None or ViewKind.Similar: return;
+                case ViewKind.Recent: LoadRecentView(); return;
+                case ViewKind.TagDetail when _currentTag is not null: OpenTag(_currentTag); return;
+                case ViewKind.Tags: LoadTagsView(); return;
+            }
 
-        EnsureGlobalSearchHits(_activeSearchQuery);
-        if (_viewKind == ViewKind.Folder && _currentFolder is not null) OpenFolder(_currentFolder, autoExpand: false);
-        else if (_viewKind == ViewKind.Library && _lib is not null) ShowLibrary(_lib.RootPath);
-        else if (_viewKind == ViewKind.Collection && _currentCollection is not null) LoadCollectionView(_currentCollection, _collectionDir);
-        else if (_viewKind == ViewKind.Favorites) LoadFavoritesView();
-        else if (_viewKind == ViewKind.Ucs) LoadUcsView(_ucsCat, _ucsSub);
-        else { LoadSearchView(); UpdateSearchStat(); }
+            var current = CurrentLocation();
+            var (loc, offline) = current.Resolve(StateOf);
+            if (offline) ShowOfflineLocation(loc, ContentTitle.Text);
+            else if (_activeTab >= 0 && _activeTab < _tabs.Count) LoadLocation(loc, _tabs[_activeTab]);
+            if (!loc.Equals(current)) SyncActiveTabFromView();
+        }
+        finally { _navSuppress = prevSuppress; }
     }
 
     private void LoadCollectionView(Collection col, string? dir = null)
@@ -1032,7 +1028,7 @@ public partial class MainWindow
             else
                 HideEmptyViews();
 
-            RecordFolderNav(isLibrary: false, libRoot: "", folderPath: dir ?? "", title: $"{scopeName} · {activeQ}", collectionId: col.Id, searchQuery: activeQ);
+            TrackLocation();
             SyncActiveTabFromView();
             return;
         }
@@ -1121,10 +1117,7 @@ public partial class MainWindow
             ShowEmptyView("这个类别还是空的", "选中音效或整个文件夹，右键「加入到类别」或「整个文件夹加入类别…」。", "\uE8B7");
         else
             HideEmptyViews();
-        if (!string.IsNullOrWhiteSpace(dir))
-            RecordFolderNav(isLibrary: false, libRoot: "", folderPath: dir, title: System.IO.Path.GetFileName(dir.TrimEnd('\\', '/')), collectionId: col.Id);
-        else
-            RefreshNavButtons();
+        TrackLocation();
     }
 
     /// <summary>把一组目录变成文件夹卡片（缩略色按名字分配，和目录那边观感一致）。</summary>

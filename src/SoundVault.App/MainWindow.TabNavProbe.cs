@@ -58,7 +58,7 @@ public partial class MainWindow
                 await Idle(120);
             }
             string bPath = _selected.FirstOrDefault()?.FilePath ?? "";
-            Line($"② 记录: navBack={_navBack.Count}");
+            Line($"② 记录: navBack={_history.BackCount}");
 
             // ③ 切回拔刀页签并清掉选中，然后按 ⌖
             int ai = _tabs.FindIndex(t => t.Query == "拔刀");

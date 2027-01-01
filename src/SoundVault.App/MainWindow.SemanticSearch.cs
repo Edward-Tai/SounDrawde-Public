@@ -20,11 +20,9 @@ public partial class MainWindow
     private AiQueryContext? _aiContext;
     private bool _aiIsSimilarView;
     private readonly Dictionary<string, AiSimilarNavPayload> _aiSimilarTabPayloads = new(StringComparer.Ordinal);
-    private string _currentAiNavKey = "";
 
     private sealed class AiSimilarNavPayload
     {
-        public string NavKey { get; init; } = "";
         public string AnchorPath { get; init; } = "";
         public double? AnchorStartSec { get; init; }
         public double? AnchorEndSec { get; init; }
@@ -39,12 +37,6 @@ public partial class MainWindow
 
     /// <summary>目前找相似用的設定：配方與是否排除人聲。</summary>
     private string AiSimilarSettings() => $"{_store.AiSimilarMode}|{(_store.AiExcludeVo ? "novo" : "all")}";
-
-    private string BuildAiSimilarNavKey(string kind, string filePath, double? startSec, double? endSec)
-    {
-        string range = (startSec is double s && endSec is double e && e > s) ? $"{s:0.00}-{e:0.00}" : "";
-        return $"ai-sim|{kind}|{filePath}|{range}|{AiSimilarSettings()}";
-    }
 
     private sealed class AiQueryContext
     {
@@ -207,7 +199,6 @@ public partial class MainWindow
 
             var payload = new AiSimilarNavPayload
             {
-                NavKey = BuildAiSimilarNavKey("file", filePath, startSec, endSec),
                 Settings = AiSimilarSettings(),
                 AnchorPath = filePath,
                 AnchorStartSec = startSec,
@@ -247,7 +238,6 @@ public partial class MainWindow
         if (payload.Context is not null)
             RememberAiContext(payload.Context);
 
-        _currentAiNavKey = payload.NavKey;
         _currentAiLocation = payload.Location;
 
         LoadAiResultView(
@@ -263,7 +253,7 @@ public partial class MainWindow
             usedWeights: payload.UsedWeights);
 
         if (recordNav)
-            RecordAiSimilarNav(payload);
+            TrackLocation();
     }
 
     private void LoadAiResultView(
@@ -280,6 +270,7 @@ public partial class MainWindow
     {
         if (openInNewTab) PrepareNewSimilarTab(title);
 
+        InvalidateViewSig();        // AI 結果沒有自己的指紋；留著上一個檢視的，點回那裡會被當成沒變而不載入
         ClearSearch();
         _viewKind = ViewKind.Similar;
         _favoritesOnly = false;
@@ -487,7 +478,6 @@ public partial class MainWindow
     private void HideAiResultBar()
     {
         _aiIsSimilarView = false;
-        _currentAiNavKey = "";
         if (AiResultBar is not null)
             AiResultBar.Visibility = Visibility.Collapsed;
         if (AiDualPane is not null)

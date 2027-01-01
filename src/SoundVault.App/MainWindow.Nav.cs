@@ -20,27 +20,8 @@ namespace SoundVault.App;
 public partial class MainWindow
 {
     // ── 資料夾／搜尋瀏覽歷史（Alt+← / Alt+→ / 主頁頂部按鈕 / 滑鼠側鍵）────
-    private sealed class NavEntry
-    {
-        public bool IsAll;
-        public bool IsLibrary;
-        public string LibRoot = "";
-        public string FolderPath = "";
-        public string CollectionId = "";
-        public string SearchQuery = "";
-        public string Title = "";
-        public string AiNavKey = "";
-        public AiTextTabPayload? AiTextPayload;
-        public AiSimilarNavPayload? AiSimilarPayload;
-    }
-
-    /// <summary>後退棧：每一步是一個瀏覽過的資料夾／庫／搜尋頁。</summary>
-    private readonly List<NavEntry> _navBack = new();
-
-    /// <summary>前進棧：只有剛後退過才有內容，和瀏覽器一致。</summary>
-    private readonly List<NavEntry> _navForward = new();
-
-    private const int NavMax = 50;
+    /// <summary>上一頁／下一頁的紀錄；規則在 <see cref="ViewHistory"/>。</summary>
+    private readonly ViewHistory _history = new();
 
     /// <summary>程序自己在還原歷史時置位，避免把「跳轉」又記成新的一步。</summary>
     private bool _navSuppress;
@@ -54,137 +35,37 @@ public partial class MainWindow
         _lastSelectedPath = _selected.First().FilePath;
     }
 
-    private void PushNavEntry(NavEntry entry)
+    /// <summary>AI 結果頁要能原樣還原，不重新查詢；重開程式後的分頁只剩清單，沒有查詢內容。</summary>
+    private sealed record AiNavData(AiTextTabPayload? Text, AiSimilarNavPayload? Similar, List<string> Order);
+
+    /// <summary>檢視載入完成後呼叫：使用者前往時記一步，程式自己還原或重新整理時只更新目前位置。</summary>
+    private void TrackLocation()
     {
-        if (_navSuppress) return;
-
-        if (_navBack.Count > 0 && SameEntry(_navBack[^1], entry))
-        {
-            RefreshNavButtons();
-            return;
-        }
-
-        _navBack.Add(entry);
-        if (_navBack.Count > NavMax) _navBack.RemoveAt(0);
-        _navForward.Clear();
+        if (_navSuppress) _history.Arrive(CurrentNavEntry());
+        else _history.Go(CurrentNavEntry());
         RefreshNavButtons();
     }
 
-    /// <summary>記錄一步「全部音效」瀏覽歷史。</summary>
-    private void RecordAllNav()
+    private ViewHistory.Entry CurrentNavEntry()
     {
-        PushNavEntry(new NavEntry
+        var loc = CurrentLocation();
+        string title = loc.Place == ViewPlace.All && loc.SearchQuery.Length > 0
+            ? $"搜索 “{loc.SearchQuery}”"
+            : (ContentTitle?.Text ?? "").Trim();
+
+        object? extra = null;
+        if (_viewKind == ViewKind.Similar && _activeTab >= 0 && _activeTab < _tabs.Count)
         {
-            IsAll = true,
-            SearchQuery = "",
-            Title = "全部音效"
-        });
-    }
-
-    /// <summary>記錄一步全庫搜尋結果瀏覽歷史。</summary>
-    private void RecordSearchNav(string query)
-    {
-        var q = (query ?? "").Trim();
-        if (q.Length == 0) return;
-        PushNavEntry(new NavEntry
-        {
-            IsAll = true,
-            SearchQuery = q,
-            Title = $"搜索 “{q}”"
-        });
-    }
-
-    /// <summary>記錄一步資料夾／庫／群組（含搜尋限縮）導覽歷史。</summary>
-    private void RecordFolderNav(bool isLibrary, string libRoot, string folderPath, string title, string collectionId = "", string searchQuery = "")
-    {
-        if (_navSuppress) return;
-        string normalizedPath = string.IsNullOrWhiteSpace(folderPath) ? libRoot : folderPath;
-        if (string.IsNullOrWhiteSpace(normalizedPath) && string.IsNullOrWhiteSpace(collectionId)) return;
-
-        PushNavEntry(new NavEntry
-        {
-            IsLibrary = isLibrary,
-            LibRoot = libRoot ?? "",
-            FolderPath = normalizedPath ?? "",
-            CollectionId = collectionId ?? "",
-            SearchQuery = (searchQuery ?? "").Trim(),
-            Title = string.IsNullOrWhiteSpace(title)
-                ? System.IO.Path.GetFileName((normalizedPath ?? "").TrimEnd('\\', '/'))
-                : title
-        });
-    }
-
-    /// <summary>記錄一步 AI 白話搜尋結果瀏覽歷史。</summary>
-    private void RecordAiTextNav(AiTextTabPayload payload)
-    {
-        if (payload is null || string.IsNullOrWhiteSpace(payload.NavKey)) return;
-        PushNavEntry(new NavEntry
-        {
-            AiNavKey = payload.NavKey,
-            AiTextPayload = payload,
-            Title = "AI 白话：" + payload.Query
-        });
-    }
-
-    /// <summary>記錄一步 AI 找相似（整檔／選區）結果瀏覽歷史。</summary>
-    private void RecordAiSimilarNav(AiSimilarNavPayload payload)
-    {
-        if (payload is null || string.IsNullOrWhiteSpace(payload.NavKey)) return;
-        PushNavEntry(new NavEntry
-        {
-            AiNavKey = payload.NavKey,
-            AiSimilarPayload = payload,
-            Title = payload.Title
-        });
-    }
-
-    private static bool SameEntry(NavEntry a, NavEntry b)
-    {
-        if (!string.IsNullOrEmpty(a.AiNavKey) || !string.IsNullOrEmpty(b.AiNavKey))
-            return string.Equals(a.AiNavKey, b.AiNavKey, StringComparison.OrdinalIgnoreCase);
-
-        return a.IsAll == b.IsAll &&
-               a.IsLibrary == b.IsLibrary &&
-               string.Equals(a.CollectionId, b.CollectionId, StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(a.FolderPath.TrimEnd('\\', '/'), b.FolderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase) &&
-               string.Equals(a.SearchQuery, b.SearchQuery, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private bool IsCurrentlyAt(NavEntry e)
-    {
-        if (!string.IsNullOrEmpty(e.AiNavKey))
-        {
-            return _viewKind == ViewKind.Similar &&
-                   string.Equals(_currentAiNavKey, e.AiNavKey, StringComparison.OrdinalIgnoreCase);
+            string id = _tabs[_activeTab].Id;
+            extra = new AiNavData(_aiTextTabPayloads.GetValueOrDefault(id), _aiSimilarTabPayloads.GetValueOrDefault(id), _similarOrder.ToList());
         }
-
-        string curQ = IsSearchActive ? _activeSearchQuery : "";
-        if (!string.Equals(curQ, e.SearchQuery, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        if (e.IsAll)
-            return _viewKind == ViewKind.All && _currentFolder is null && _currentCollection is null;
-
-        if (!string.IsNullOrEmpty(e.CollectionId))
-        {
-            return _viewKind == ViewKind.Collection &&
-                   string.Equals(_currentCollection?.Id ?? "", e.CollectionId, StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals((_collectionDir ?? "").TrimEnd('\\', '/'), e.FolderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
-        }
-        if (e.IsLibrary)
-        {
-            return _viewKind == ViewKind.Library &&
-                   string.Equals(_viewLibRoot.TrimEnd('\\', '/'), e.LibRoot.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
-        }
-        return _viewKind == ViewKind.Folder &&
-               _currentFolder is not null &&
-               string.Equals(_currentFolder.Path.TrimEnd('\\', '/'), e.FolderPath.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        return new ViewHistory.Entry(loc, title, extra);
     }
 
     private void RefreshNavButtons()
     {
-        bool canBack = _navBack.Count > 1 || (_navBack.Count == 1 && !IsCurrentlyAt(_navBack[^1]));
-        bool canFwd = _navForward.Count > 0;
+        bool canBack = _history.CanBack;
+        bool canFwd = _history.CanForward;
         if (NavBackBtn is not null)
         {
             NavBackBtn.IsEnabled = canBack;
@@ -201,40 +82,25 @@ public partial class MainWindow
 
     private void NavForward_Click(object sender, RoutedEventArgs e) => NavForward();
 
-    private void NavBack()
+    private void NavBack() => NavStep(_history.Back, "上一页", "没有更早的浏览记录");
+
+    private void NavForward() => NavStep(_history.Forward, "下一页", "没有可前进的浏览记录");
+
+    private void NavStep(Func<Func<ViewLocation, ViewLocation>, ViewHistory.Entry?> step, string word, string noneText)
     {
-        bool canBack = _navBack.Count > 1 || (_navBack.Count == 1 && !IsCurrentlyAt(_navBack[^1]));
-        if (!canBack)
+        bool moved = false;      // 目的地已不存在，改到上層
+        var entry = step(loc =>
         {
-            ShowToast("没有更早的浏览记录");
-            RefreshNavButtons();
-            return;
-        }
-
-        if (IsCurrentlyAt(_navBack[^1]))
+            var target = loc.Resolve(StateOf).Target;
+            moved = !target.Equals(loc);
+            return target;
+        });
+        if (entry is null) ShowToast(noneText);
+        else
         {
-            _navForward.Add(_navBack[^1]);
-            _navBack.RemoveAt(_navBack.Count - 1);
+            ShowNavEntry(entry);
+            ShowToast(moved ? "原本的位置已不存在，已回到上一层" : $"已前往{word}：{entry.Title}");
         }
-
-        RestoreFolderEntry(_navBack[^1], "上一页");
-        RefreshNavButtons();
-    }
-
-    private void NavForward()
-    {
-        if (_navForward.Count == 0)
-        {
-            ShowToast("没有可前进的浏览记录");
-            RefreshNavButtons();
-            return;
-        }
-
-        var target = _navForward[^1];
-        _navForward.RemoveAt(_navForward.Count - 1);
-        _navBack.Add(target);
-
-        RestoreFolderEntry(target, "下一页");
         RefreshNavButtons();
     }
 
@@ -260,122 +126,35 @@ public partial class MainWindow
         }
     }
 
-    private void RestoreFolderEntry(NavEntry e, string word)
+    /// <summary>在目前的分頁顯示紀錄裡的某一頁，不再記一步。</summary>
+    private void ShowNavEntry(ViewHistory.Entry e)
     {
-        if (e is null) return;
-
+        bool prevSuppress = _navSuppress;
         _navSuppress = true;
         try
         {
             EnsureActiveTabForContent(e.Title);
-            if (e.AiTextPayload is not null)
-            {
-                InvalidateViewSig();
-                if (_activeTab >= 0 && _activeTab < _tabs.Count)
-                {
-                    _aiTextTabPayloads[_tabs[_activeTab].Id] = e.AiTextPayload;
-                    _aiSimilarTabPayloads.Remove(_tabs[_activeTab].Id);
-                }
-                RememberAiContext(AiQueryContext.FromText(e.AiTextPayload.Query));
-                ApplyAiTextPayload(e.AiTextPayload, recordNav: false);
-                ShowToast($"已前往{word}：{e.Title}");
-                return;
-            }
-
-            if (e.AiSimilarPayload is not null)
-            {
-                InvalidateViewSig();
-                if (_activeTab >= 0 && _activeTab < _tabs.Count)
-                {
-                    _aiSimilarTabPayloads[_tabs[_activeTab].Id] = e.AiSimilarPayload;
-                    _aiTextTabPayloads.Remove(_tabs[_activeTab].Id);
-                }
-                ApplyAiSimilarPayload(e.AiSimilarPayload, openInNewTab: false, anchorFallbackRow: null, recordNav: false);
-                ShowToast($"已前往{word}：{e.Title}");
-                return;
-            }
-
-            // 先解析並驗證目標存在性，再切換搜尋狀態與載入視圖，避免目標已刪除時殘留錯誤搜尋狀態
-            if (e.IsAll)
-            {
-                InvalidateViewSig();
-                bool hasQ = !string.IsNullOrWhiteSpace(e.SearchQuery);
-                ApplyNavSearchState(e.SearchQuery, skipHitsCompute: hasQ);
-                if (IsSearchActive)
-                {
-                    _viewKind = ViewKind.All;
-                    _currentFolder = null;
-                    _currentCollection = null;
-                    _collectionDir = null;
-                    LoadSearchView();
-                    EnsureGlobalSearchHits(e.SearchQuery, _lastFilterResult);
-                    UpdateSearchStat();
-                    ClearSidebarSelection();
-                }
-                else
-                {
-                    LoadAllView();
-                }
-                SyncActiveTabFromView();
-                CaptureActiveTab();
-                ShowToast($"已前往{word}：{e.Title}");
-                return;
-            }
-
-            if (!string.IsNullOrEmpty(e.CollectionId))
-            {
-                var col = FindCollection(e.CollectionId);
-                if (col is null)
-                {
-                    ShowToast("该类别已不存在");
-                    return;
-                }
-                InvalidateViewSig();
-                ApplyNavSearchState(e.SearchQuery);
-                LoadCollectionView(col, string.IsNullOrEmpty(e.FolderPath) ? null : e.FolderPath);
-                SyncActiveTabFromView();
-                CaptureActiveTab();
-                ShowToast($"已前往{word}：{e.Title}");
-                return;
-            }
-
-            if (e.IsLibrary)
-            {
-                if (!_libs.ContainsKey(e.LibRoot))
-                {
-                    ShowToast("该库已不在列表中");
-                    return;
-                }
-                InvalidateViewSig();
-                ApplyNavSearchState(e.SearchQuery);
-                ShowLibrary(e.LibRoot);
-                SyncActiveTabFromView();
-                CaptureActiveTab();
-                ShowToast($"已前往{word}：{e.Title}");
-                return;
-            }
-
-            var folder = ResolveFolderNodeForPath(e.FolderPath, isFile: false)
-                ?? TryFindFolder(e.FolderPath);
-
-            if (folder is null)
-            {
-                ShowToast("该文件夹已不存在");
-                return;
-            }
-
             InvalidateViewSig();
-            ApplyNavSearchState(e.SearchQuery);
-            if (folder.IsLibrary) ShowLibrary(folder.Path);
-            else OpenFolder(folder, autoExpand: false);
+            var tab = _tabs[_activeTab];
+            if (e.Extra is AiNavData ai)
+            {
+                _aiTextTabPayloads.Remove(tab.Id);
+                _aiSimilarTabPayloads.Remove(tab.Id);
+                if (ai.Text is not null) _aiTextTabPayloads[tab.Id] = ai.Text;
+                if (ai.Similar is not null) _aiSimilarTabPayloads[tab.Id] = ai.Similar;
+                tab.Title = e.Title;
+                tab.SimilarPaths = string.Join("|", ai.Order);
+            }
+
+            var (loc, offline) = e.Location.Resolve(StateOf);
+            ApplyNavSearchState(offline ? "" : loc.SearchQuery, skipHitsCompute: loc.Place == ViewPlace.All);
+            if (offline) ShowOfflineLocation(loc, e.Title);
+            else LoadLocation(loc, tab);
             SyncActiveTabFromView();
             CaptureActiveTab();
-            ShowToast($"已前往{word}：{e.Title}");
+            _history.Settle(CurrentNavEntry());
         }
-        finally
-        {
-            _navSuppress = false;
-        }
+        finally { _navSuppress = prevSuppress; }
     }
 
     // ── 定位到当前选中（⌖）────────────────────────────────

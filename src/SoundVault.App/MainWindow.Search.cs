@@ -293,7 +293,7 @@ public partial class MainWindow
         if (SaveSearchPill is not null) SaveSearchPill.Visibility = Visibility.Visible;
         ClearSidebarSelection();
 
-        if (recordNav) RecordSearchNav(q);
+        if (recordNav) TrackLocation();
         SyncActiveTabFromView();
         CaptureActiveTab();
         SaveTabs();
@@ -334,19 +334,9 @@ public partial class MainWindow
         }
         else if (origin is not null && origin.Kind != "search" && string.IsNullOrEmpty(origin.SearchQuery))
         {
-            bool prevSup = _navSuppress;
-            _navSuppress = true;
-            try { ApplyTab(origin, remember: false); }
-            finally { _navSuppress = prevSup; }
-
-            if (origin.Kind == "folder" && _currentFolder is not null)
-                RecordFolderNav(false, _viewLibRoot, _currentFolder.Path, _currentFolder.Name);
-            else if (origin.Kind == "library" && _lib is not null)
-                RecordFolderNav(true, _lib.RootPath, _lib.RootPath, _lib.Name);
-            else if (origin.Kind == "collection" && _currentCollection is not null)
-                RecordFolderNav(false, "", _collectionDir ?? "", _currentCollection.Name, _currentCollection.Id);
-            else
-                RecordAllNav();
+            ApplyTab(origin, remember: false);
+            _history.RecordCurrent();       // 離開搜尋、回到原處也算一步
+            RefreshNavButtons();
         }
         else
         {

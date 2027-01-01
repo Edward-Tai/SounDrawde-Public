@@ -3859,6 +3859,92 @@ Console.WriteLine("同步檔被占用時重試");
     }
 }
 
+// ── 瀏覽紀錄 ───────────────────────────────────────────────
+Console.WriteLine("瀏覽紀錄 ViewHistory");
+{
+    static ViewHistory.Entry E(ViewLocation loc, string title = "") => new(loc, title);
+    static ViewLocation Same(ViewLocation loc) => loc;
+    var a = ViewLocation.InFolder(@"D:\SFX", @"D:\SFX\門");
+    var b = ViewLocation.InUcs("DOORS");
+    var c = ViewLocation.InCollection("c1", @"D:\SFX\門");
+    var d = ViewLocation.InFavorites("f1");
+    ViewHistory Visit(params ViewLocation[] places)
+    {
+        var h = new ViewHistory();
+        foreach (var p in places) h.Go(E(p));
+        return h;
+    }
+
+    var h1 = new ViewHistory();
+    Check("紀錄：一開始不能後退也不能前進", !h1.CanBack && !h1.CanForward && h1.Back(Same) is null && h1.Forward(Same) is null);
+    h1.Go(E(a));
+    Check("紀錄：只有目前這一頁時不能後退", !h1.CanBack && h1.Back(Same) is null);
+    h1.Go(E(a));
+    Eq("紀錄：同一頁不重複記", 1, h1.BackCount);
+
+    var h2 = Visit(a, b, c);
+    Eq("紀錄：後退到前一頁", b, h2.Back(Same)?.Location);
+    Eq("紀錄：再後退", a, h2.Back(Same)?.Location);
+    Check("紀錄：退到底", !h2.CanBack && h2.Back(Same) is null && h2.Current?.Location.Equals(a) == true);
+    Eq("紀錄：前進", b, h2.Forward(Same)?.Location);
+    Eq("紀錄：再前進", c, h2.Forward(Same)?.Location);
+    Check("紀錄：前進到底", !h2.CanForward && h2.Forward(Same) is null);
+    h2.Back(Same);
+    h2.Go(E(d));
+    Check("紀錄：後退後前往別處，前進紀錄清空", !h2.CanForward);
+    Eq("紀錄：後退後前往別處再後退", b, h2.Back(Same)?.Location);
+
+    // 切換分頁
+    var h3 = Visit(a);
+    h3.Arrive(E(b));
+    Eq("紀錄：切換分頁不留紀錄", 1, h3.BackCount);
+    Eq("紀錄：切換分頁後可退回上次前往的地方", a, h3.Back(Same)?.Location);
+    h3.Arrive(E(b));
+    h3.Go(E(c));
+    Eq("紀錄：從切過去的分頁離開後能回來", b, h3.Back(Same)?.Location);
+    Eq("紀錄：再退回更早的", a, h3.Back(Same)?.Location);
+    var h4 = new ViewHistory();
+    h4.Arrive(E(a));
+    Check("紀錄：啟動時還原的分頁不能後退", !h4.CanBack);
+    h4.Go(E(b));
+    Eq("紀錄：啟動時還原的分頁也回得去", a, h4.Back(Same)?.Location);
+
+    // 重新整理
+    var h5 = Visit(a, b);
+    h5.Arrive(new ViewHistory.Entry(b, "新標題", 7));
+    Check("紀錄：重新整理不留紀錄，但換成最新內容", h5.BackCount == 2 && h5.Current?.Title == "新標題");
+    h5.Go(E(c));
+    Check("紀錄：退回時拿到最新內容", h5.Back(Same) is { Title: "新標題", Extra: 7 });
+
+    // 目的地不存在
+    var up = ViewLocation.CollectionsOverview();
+    ViewLocation NoCol(ViewLocation loc) => loc.Place == ViewPlace.Collection ? up : loc;
+    var h6 = Visit(a, c, b);
+    Eq("紀錄：目的地不存在時退到上層", up, h6.Back(NoCol)?.Location);
+    Eq("紀錄：退到上層後再後退不會卡住", a, h6.Back(NoCol)?.Location);
+    Eq("紀錄：前進時不存在的也改到上層", up, h6.Forward(NoCol)?.Location);
+    var h7 = Visit(a, c, up);
+    Eq("紀錄：退到的上層就是現在這裡時略過", a, h7.Back(NoCol)?.Location);
+    var h8 = Visit(c, up);
+    Check("紀錄：略過後沒有更早的就不動", h8.Back(NoCol) is null && h8.Current?.Location.Equals(up) == true && !h8.CanForward);
+    var h9 = Visit(a, up, b);
+    h9.Back(Same);
+    h9.Settle(E(c));
+    Eq("紀錄：以實際停留的位置為準，再後退不會卡住", a, h9.Back(Same)?.Location);
+
+    // 其他
+    var h10 = Visit(a, b);
+    h10.Arrive(E(a));
+    h10.RecordCurrent();
+    h10.RecordCurrent();
+    Eq("紀錄：補記目前這一頁只記一次", 3, h10.BackCount);
+    h10.Leave();
+    Check("紀錄：分頁全關後可退回最後一頁", h10.CanBack && h10.Back(Same)?.Location.Equals(a) == true);
+    var h11 = new ViewHistory();
+    for (int i = 0; i < 80; i++) h11.Go(E(ViewLocation.All("q" + i)));
+    Eq("紀錄：最多保留 50 筆", ViewHistory.Max, h11.BackCount);
+}
+
 // ── 檢視位置 ───────────────────────────────────────────────
 Console.WriteLine("檢視位置 ViewLocation");
 {

@@ -173,6 +173,7 @@ public partial class MainWindow
                               "新建类别", () => CreateNewCollection());
         else
             HideEmptyViews();
+        TrackLocation();
     }
     /// <summary>当前中间视图是否属于这个侧栏页签（防止点收藏/目录却停在 UCS）。</summary>
     private bool PaneShows(string pane) => pane switch

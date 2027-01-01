@@ -98,8 +98,12 @@ public partial class MainWindow
     }
 
     /// <summary>無任何分頁時的中央空白提示畫面。</summary>
-    private void ShowNoTabEmptyView() =>
+    private void ShowNoTabEmptyView()
+    {
         ShowBlankView("", "目前无选取任何库", "点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。");
+        _history.Leave();
+        RefreshNavButtons();
+    }
 
     /// <summary>清空內容區，只留中央提示（沒有分頁，或分頁指向離線的音效庫）。</summary>
     private void ShowBlankView(string contentTitle, string emptyTitle, string emptyBody)
@@ -429,8 +433,8 @@ public partial class MainWindow
         }
         finally
         {
+            TrackLocation();                // 仍在抑制中：只更新目前位置，不記一步
             _navSuppress = prevNavSuppress;
-            RefreshNavButtons();
         }
     }
 

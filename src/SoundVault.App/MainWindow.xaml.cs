@@ -627,10 +627,16 @@ public partial class MainWindow : Window
                 if (_viewKind == ViewKind.Folder)
                 {
                     InvalidateViewSig();
-                    if (fallback is not null && !fallback.IsLibrary && IsFolderInTree(fallback, lib.Root))
-                        OpenFolder(fallback);
-                    else
-                        ShowLibrary(root);
+                    bool prevSuppress = _navSuppress;
+                    _navSuppress = true;            // 是掃描造成的，不是使用者前往
+                    try
+                    {
+                        if (fallback is not null && !fallback.IsLibrary && IsFolderInTree(fallback, lib.Root))
+                            OpenFolder(fallback);
+                        else
+                            ShowLibrary(root);
+                    }
+                    finally { _navSuppress = prevSuppress; }
                 }
                 return;
             }
@@ -1132,7 +1138,7 @@ public partial class MainWindow : Window
         if (change + result.Restored > 0)
         {
             BumpDataVersion();
-            RefreshGroupsAndFavorites();
+            RefreshGroupsAndFavorites(reloadView: change == 0);      // 有變更時由下面的 ReloadCurrentView 重載
         }
 
         if (change > 0)
@@ -1282,11 +1288,7 @@ public partial class MainWindow : Window
             {
                 InvalidateGroupDirCache();
                 RefreshCollections();
-                if (_viewKind == ViewKind.Collection && _currentCollection is not null)
-                {
-                    InvalidateViewSig();
-                    LoadCollectionView(_currentCollection, _collectionDir);
-                }
+                if (_viewKind == ViewKind.Collection) ReloadCurrentView(_viewLibRoot);
             }
 
             // v1.0.4.3：UCS 頁開著的時候，掃完要重算分類；掃完立即啟動背景 UCS 回填（不等耗時的波形補齊）
@@ -4174,7 +4176,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
     /// 索引內容變動後（掃描、清理副本）立即更新群組與收藏的左欄列表，以及正在看的群組／收藏畫面；左欄保留原本的選取。
     /// 搜尋中的內容由搜尋流程自行重載，這裡只更新左欄。
     /// </summary>
-    private void RefreshGroupsAndFavorites()
+    private void RefreshGroupsAndFavorites(bool reloadView = true)
     {
         string? groupKey = (CollectionList.SelectedItem as CollectionItem)?.ExpandKey;
         string? favKey = (FavList.SelectedItem as FavRow)?.ExpandKey;
@@ -4189,7 +4191,7 @@ private void SettingsBtn_Click(object sender, RoutedEventArgs e, int page = 0)
         }
         finally { _suppressSidebar = old; }
 
-        if (IsSearchActive) return;
+        if (IsSearchActive || !reloadView) return;
         if (_viewKind == ViewKind.Favorites)
         {
             InvalidateViewSig();

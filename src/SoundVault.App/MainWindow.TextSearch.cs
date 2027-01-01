@@ -23,7 +23,6 @@ public partial class MainWindow
 
     private sealed class AiTextTabPayload
     {
-        public string NavKey { get; init; } = "";
         public string Query { get; init; } = "";
         public string Settings { get; init; } = "";
         public ViewLocation Location => ViewLocation.AiTextResult(Query, Settings);
@@ -92,7 +91,6 @@ public partial class MainWindow
 
             var payload = new AiTextTabPayload
             {
-                NavKey = $"ai-text|{q}|{(_store.AiExcludeVo ? "novo" : "all")}",
                 Query = q,
                 Settings = _store.AiExcludeVo ? "novo" : "all",
                 QueryInfo = resp.QueryInfo,
@@ -146,7 +144,6 @@ public partial class MainWindow
     private void ApplyAiTextPayload(AiTextTabPayload payload, bool recordNav = true)
     {
         _currentAiTextPayload = payload;
-        _currentAiNavKey = payload.NavKey;
         _currentAiLocation = payload.Location;
         string title = "AI 白话：" + payload.Query;
         bool isDual = !string.Equals(_store.AiTextViewMode, "fused", StringComparison.OrdinalIgnoreCase);
@@ -165,13 +162,14 @@ public partial class MainWindow
                 isSimilarMode: false,
                 openInNewTab: false);
             if (ContentStat is not null) ContentStat.ToolTip = stat;
-            if (recordNav) RecordAiTextNav(payload);
+            if (recordNav) TrackLocation();
             SetKeyZone(KeyZone.Content);
             FocusKeyboard(true);
             return;
         }
 
         // 雙欄對照模式（CLAP2 左 / GLAP 右）
+        InvalidateViewSig();
         ClearSearch();
         _viewKind = ViewKind.Similar;
         _favoritesOnly = false;
@@ -248,7 +246,7 @@ public partial class MainWindow
         SyncActiveTabFromView();
         CaptureActiveTab();
         SaveTabs();
-        if (recordNav) RecordAiTextNav(payload);
+        if (recordNav) TrackLocation();
         SetKeyZone(KeyZone.Content);
         FocusKeyboard(true);
     }

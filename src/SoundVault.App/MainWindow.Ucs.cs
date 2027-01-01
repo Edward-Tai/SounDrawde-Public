@@ -101,10 +101,11 @@ public partial class MainWindow
                 {
                     Services.Log.Info("性能", $"UCS 后台补齐 {done} 条，用 {sw.ElapsedMilliseconds} ms");
 
-                    // 补齐后条数变了：UCS 页开着就重建一次树（在 UI 线程）
+                    // 补齐后条数变了：UCS 页开着就重建一次树（在 UI 线程）；正在看某個分類時，清單也要補上新檔案
                     _ = Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (string.Equals(_sidePane, "ucs", StringComparison.OrdinalIgnoreCase)) BuildUcsTree();
+                        if (_viewKind == ViewKind.Ucs) ReloadCurrentView(_viewLibRoot);
+                        else if (string.Equals(_sidePane, "ucs", StringComparison.OrdinalIgnoreCase)) BuildUcsTree();
                     }), System.Windows.Threading.DispatcherPriority.Background);
                 }
             }
@@ -415,6 +416,7 @@ public partial class MainWindow
             "\uE8B7");
 
         ContentStat.Text = Lang.T("UCS 分类");
+        TrackLocation();
     }
 
     private void LoadUcsView(string cat, string? sub = null)
@@ -493,6 +495,7 @@ public partial class MainWindow
                 ShowScopedSearchEmpty(baseTitle, activeQ);
             else
                 HideEmptyViews();
+            TrackLocation();
             SyncActiveTabFromView();
             return;
         }
@@ -545,6 +548,7 @@ public partial class MainWindow
                           "\uE8EC");
         else
             HideEmptyViews();
+        TrackLocation();
     }
 
     private (string Cat, string Sub) ClassifyCached(FileRow r)

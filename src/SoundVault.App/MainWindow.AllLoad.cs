@@ -159,7 +159,7 @@ public partial class MainWindow
         try
         {
             if (_viewKind is ViewKind.All or ViewKind.Folder or ViewKind.Library or ViewKind.Collection or ViewKind.Ucs)
-                RefreshSearchView();
+                RefreshInPlace();
             else
                 EnsureGlobalSearchHits(_activeSearchQuery);      // 其他檢視不靠共用清單，只補左欄命中標記
         }
@@ -298,10 +298,14 @@ public partial class MainWindow
             else if (_allViewPending)
             {
                 var after = _afterAllView;
+                double offset = AssetScrollViewer?.VerticalOffset ?? 0;
+                var selected = _selected.Select(a => a.FilePath).ToList();
+                bool hadContent = _view.Count > 0;
                 HideEmptyViews();
                 SetSharedAssets();
                 ContentStat.Text = $"{_all.Count} {Lang.T("个音效")} · {_libs.Count} {Lang.T("个库")}";
-                after?.Invoke();
+                if (after is not null) after();
+                else if (hadContent) RestoreScene(offset, selected);     // 重新整理期間沿用舊清單者，保住捲動與選取
             }
         }
         catch (Exception ex) { CrashLog("顯示背景載入結果失敗：" + ex); }

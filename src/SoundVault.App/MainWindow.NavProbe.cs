@@ -40,7 +40,7 @@ public partial class MainWindow
             {
                 sb.AppendLine("sidebarCollapsed_after=" + _sidebarCollapsed);
                 sb.AppendLine("storeSidebarCollapsed=" + _store.SidebarCollapsed);
-                sb.AppendLine("navBack=" + _navBack.Count + " navForward=" + _navForward.Count);
+                sb.AppendLine("navBack=" + _history.BackCount + " navForward=" + _history.ForwardCount);
                 File.WriteAllText(Path.Combine(Path.GetTempPath(), "sv-nav.txt"), sb.ToString(), Encoding.UTF8);
                 Services.Log.Info("导航探针", "完成，写入 sv-nav.txt");
             }
@@ -60,13 +60,13 @@ public partial class MainWindow
         Pick(items[1]);
         Pick(items[2]);
         var third = _selected.FirstOrDefault();
-        sb.AppendLine($"step1_history={_navBack.Count} third={third?.DisplayName}");
+        sb.AppendLine($"step1_history={_history.BackCount} third={third?.DisplayName}");
 
         // ② 后退一步 → 应回到第二个（三个互不相同才说明真退了）
         NavBack();
         var back = _selected.FirstOrDefault();
         sb.AppendLine($"step2_back_ok={SamePath(back?.FilePath, items[1].FilePath)} got={back?.DisplayName} expect={items[1].DisplayName}");
-        sb.AppendLine($"step2_forwardDepth={_navForward.Count}");
+        sb.AppendLine($"step2_forwardDepth={_history.ForwardCount}");
 
         // ③ 前进 → 回到第三个
         NavForward();
@@ -74,10 +74,10 @@ public partial class MainWindow
         sb.AppendLine($"step3_forward_ok={SamePath(fwd?.FilePath, third?.FilePath)} got={fwd?.DisplayName}");
 
         // ④ 同一个音效连点两下 → 不重复记
-        int before = _navBack.Count;
+        int before = _history.BackCount;
         Pick(third!);
         Pick(third!);
-        sb.AppendLine($"step4_no_dup={_navBack.Count == before} depth={_navBack.Count}");
+        sb.AppendLine($"step4_no_dup={_history.BackCount == before} depth={_history.BackCount}");
 
         // ⑤ 跨文件夹：选好一个，切到别的文件夹（选中被清空），再后退 → 应切回原文件夹并选中它
         if (_subFolders.Count >= 2)
