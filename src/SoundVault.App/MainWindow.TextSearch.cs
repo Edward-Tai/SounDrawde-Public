@@ -25,6 +25,8 @@ public partial class MainWindow
     {
         public string NavKey { get; init; } = "";
         public string Query { get; init; } = "";
+        public string Settings { get; init; } = "";
+        public ViewLocation Location => ViewLocation.AiTextResult(Query, Settings);
         public AiQueryInfo? QueryInfo { get; init; }
         public List<AiSearchHit> FusedHits { get; init; } = new();
         public List<AiSearchHit> Clap2Hits { get; init; } = new();
@@ -92,6 +94,7 @@ public partial class MainWindow
             {
                 NavKey = $"ai-text|{q}|{(_store.AiExcludeVo ? "novo" : "all")}",
                 Query = q,
+                Settings = _store.AiExcludeVo ? "novo" : "all",
                 QueryInfo = resp.QueryInfo,
                 FusedHits = resp.Hits,
                 Clap2Hits = resp.Clap2Hits ?? new List<AiSearchHit>(),
@@ -144,6 +147,7 @@ public partial class MainWindow
     {
         _currentAiTextPayload = payload;
         _currentAiNavKey = payload.NavKey;
+        _currentAiLocation = payload.Location;
         string title = "AI 白话：" + payload.Query;
         bool isDual = !string.Equals(_store.AiTextViewMode, "fused", StringComparison.OrdinalIgnoreCase);
 

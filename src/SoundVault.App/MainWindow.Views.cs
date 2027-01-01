@@ -411,9 +411,14 @@ public partial class MainWindow
     }
     private bool _preserveSimilarOrder;
 
-    /// <summary>v1.0.4.4：相似音效页签 —— 按给定顺序显示"听起来像"的素材（第一列固定為參考音源）。</summary>
-    private void LoadSimilarView(string queryPath, List<string> ordered, string title)
+    /// <summary>
+    /// 顯示分頁存下來的 AI 結果清單（重開程式後分數等細節已不在，只剩順序），不重新查詢。
+    /// 找相似的第一列固定為參考音源；白話搜尋沒有參考音源。
+    /// </summary>
+    private void LoadSavedAiView(ViewLocation loc, List<string> ordered, string title)
     {
+        string queryPath = loc.AiAnchor;
+        bool isText = loc.Place == ViewPlace.AiText;
         ClearSearch();
         _viewKind = ViewKind.Similar;          // 别标成 All：否则切回页签会变成"全部音效"
         _favoritesOnly = false;
@@ -423,6 +428,12 @@ public partial class MainWindow
         _preserveSimilarOrder = true;
         ClearColumnSortIndicator();
         UpdateSortLabel();
+
+        // 結果列的按鈕（配方、排除人聲）要能重新查詢這個分頁，而不是別的分頁上次的查詢
+        _currentAiLocation = loc;
+        _currentAiTextPayload = null;
+        if (isText) RememberAiContext(AiQueryContext.FromText(loc.AiQuery));
+        else if (queryPath.Length > 0) RememberAiContext(AiQueryContext.FromFile(queryPath, loc.AiStartSec, loc.AiEndSec));
 
         // 记住"以谁为基准 + 结果顺序"，页签切走再切回来要靠它重建
         _similarAnchor = queryPath;
@@ -472,8 +483,10 @@ public partial class MainWindow
 
         string qname = System.IO.Path.GetFileNameWithoutExtension(queryPath);
         int resultCount = Math.Max(0, _all.Count - (!string.IsNullOrWhiteSpace(queryPath) ? 1 : 0));
-        ContentStat.Text = $"{resultCount} {Lang.T("个")} · {Lang.T("与")}「{qname}」{Lang.T("听起来相近")} · {Lang.T("按相似度排序")}";
-        ShowAiResultBar(_aiIsSimilarView);
+        ContentStat.Text = isText
+            ? $"{resultCount} {Lang.T("个")} · {Lang.T("白话")}「{loc.AiQuery}」 · {Lang.T("上次的结果")}"
+            : $"{resultCount} {Lang.T("个")} · {Lang.T("与")}「{qname}」{Lang.T("听起来相近")} · {Lang.T("按相似度排序")}";
+        ShowAiResultBar(showSimMode: !isText);
     }
     private void LoadRecentView()
     {

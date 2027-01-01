@@ -33,12 +33,17 @@ public partial class MainWindow
         public string Title { get; init; } = "";
         public string StatText { get; init; } = "";
         public AiQueryContext? Context { get; init; }
+        public string Settings { get; init; } = "";
+        public ViewLocation Location => ViewLocation.AiSimilarResult(AnchorPath, AnchorStartSec, AnchorEndSec, Settings);
     }
+
+    /// <summary>目前找相似用的設定：配方與是否排除人聲。</summary>
+    private string AiSimilarSettings() => $"{_store.AiSimilarMode}|{(_store.AiExcludeVo ? "novo" : "all")}";
 
     private string BuildAiSimilarNavKey(string kind, string filePath, double? startSec, double? endSec)
     {
         string range = (startSec is double s && endSec is double e && e > s) ? $"{s:0.00}-{e:0.00}" : "";
-        return $"ai-sim|{kind}|{filePath}|{range}|{_store.AiSimilarMode}|{( _store.AiExcludeVo ? "novo" : "all")}";
+        return $"ai-sim|{kind}|{filePath}|{range}|{AiSimilarSettings()}";
     }
 
     private sealed class AiQueryContext
@@ -203,6 +208,7 @@ public partial class MainWindow
             var payload = new AiSimilarNavPayload
             {
                 NavKey = BuildAiSimilarNavKey("file", filePath, startSec, endSec),
+                Settings = AiSimilarSettings(),
                 AnchorPath = filePath,
                 AnchorStartSec = startSec,
                 AnchorEndSec = endSec,
@@ -242,6 +248,7 @@ public partial class MainWindow
             RememberAiContext(payload.Context);
 
         _currentAiNavKey = payload.NavKey;
+        _currentAiLocation = payload.Location;
 
         LoadAiResultView(
             anchorPath: payload.AnchorPath,

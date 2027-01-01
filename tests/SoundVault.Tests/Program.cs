@@ -3859,6 +3859,77 @@ Console.WriteLine("同步檔被占用時重試");
     }
 }
 
+// ── 檢視位置 ───────────────────────────────────────────────
+Console.WriteLine("檢視位置 ViewLocation");
+{
+    const string lib = @"D:\SFX";
+    var places = new (string Name, ViewLocation Loc)[]
+    {
+        ("全部音檔", ViewLocation.All()),
+        ("全庫搜尋", ViewLocation.All("慢")),
+        ("音效庫", ViewLocation.InLibrary(lib)),
+        ("音效庫＋搜尋", ViewLocation.InLibrary(lib, "慢")),
+        ("資料夾", ViewLocation.InFolder(lib, lib + @"\門\木門")),
+        ("資料夾＋搜尋", ViewLocation.InFolder(lib, lib + @"\門", "慢")),
+        ("類別總覽", ViewLocation.CollectionsOverview()),
+        ("類別", ViewLocation.InCollection("c1")),
+        ("類別子資料夾＋搜尋", ViewLocation.InCollection("c1", lib + @"\門", new[] { "p1", "p2" }, "慢")),
+        ("收藏", ViewLocation.InFavorites()),
+        ("單一收藏夾＋搜尋", ViewLocation.InFavorites("f1", "慢")),
+        ("UCS 總覽", ViewLocation.InUcs("")),
+        ("UCS 整個大類", ViewLocation.InUcs("DOORS")),
+        ("UCS 未指定", ViewLocation.InUcs("DOORS", "")),
+        ("UCS 子類＋搜尋", ViewLocation.InUcs("DOORS", "WOOD", "慢")),
+        ("AI 白話", ViewLocation.AiTextResult("木門", "all")),
+        ("AI 找相似", ViewLocation.AiSimilarResult(lib + @"\a.wav", null, null, "balanced|all")),
+        ("AI 找相似選區", ViewLocation.AiSimilarResult(lib + @"\a.wav", 1.5, 2.25, "balanced|all")),
+    };
+
+    foreach (var (name, loc) in places)
+    {
+        // 先塞滿別種位置的欄位，確認寫入時會清乾淨；再經過 JSON 模擬存檔重開
+        var tab = new ViewTab { LibRoot = "x", FolderPath = "x", CollectionId = "x", CollectionDir = "x", CollectionParents = "x", FavFolderId = "x", Query = "x", SearchQuery = "x", SimilarTo = "x", AiQuery = "x", AiStartSec = 9, AiEndSec = 9, AiSettings = "x" };
+        loc.WriteTo(tab);
+        var back = System.Text.Json.JsonSerializer.Deserialize<ViewTab>(System.Text.Json.JsonSerializer.Serialize(tab.Clone()))!;
+        Check($"存取後同一個位置：{name}", ViewLocation.FromTab(back).Equals(loc), $"kind={back.Kind}");
+    }
+    var clash = from a in places from b in places where a.Name != b.Name && a.Loc.Equals(b.Loc) select a.Name + "=" + b.Name;
+    Eq("不同位置不會被當成相同", "", string.Join(",", clash));
+
+    Check("大小寫與結尾斜線不影響是否相同", ViewLocation.InFolder(lib, @"d:\sfx\門\").Equals(ViewLocation.InFolder(lib, @"D:\SFX\門")));
+    Check("相同位置的雜湊相同", ViewLocation.InFolder(lib, @"d:\sfx\Door\").GetHashCode() == ViewLocation.InFolder(lib, @"D:\SFX\door").GetHashCode());
+    Check("上層類別不影響是否相同", ViewLocation.InCollection("c1", null, new[] { "p" }).Equals(ViewLocation.InCollection("c1")));
+    Check("AI 設定不同是不同結果", !ViewLocation.AiTextResult("門", "all").Equals(ViewLocation.AiTextResult("門", "novo")));
+
+    // 舊版分頁
+    ViewLocation Old(ViewTab t) => ViewLocation.FromTab(t);
+    Check("舊版全庫搜尋只有 Query", Old(new() { Kind = "search", Query = "門" }).Equals(ViewLocation.All("門")));
+    Check("舊版類別分頁回到類別本身", Old(new() { Kind = "collection", CollectionId = "c1" }).Equals(ViewLocation.InCollection("c1")));
+    Check("舊版相似分頁視為找相似", Old(new() { Kind = "similar", SimilarTo = @"D:\a.wav" }).Place == ViewPlace.AiSimilar);
+    foreach (var gone in new[] { "recent", "played", "tags", "dups", "不認得" })
+        Check($"沒有入口的檢視回到全部音檔：{gone}", Old(new() { Kind = gone }).Equals(ViewLocation.All()));
+    Check("缺少路徑的資料夾分頁退到音效庫", Old(new() { Kind = "folder", LibRoot = lib }).Equals(ViewLocation.InLibrary(lib)));
+    Check("缺少音效庫的分頁回到全部音檔", Old(new() { Kind = "library" }).Equals(ViewLocation.All()));
+
+    // 目的地不存在：只有清單裡的位置還在
+    (ViewLocation Target, bool Offline) Go(ViewLocation from, params ViewLocation[] alive) =>
+        from.Resolve(l => alive.Contains(l) ? PlaceState.Available : PlaceState.Missing);
+
+    var deep = ViewLocation.InFolder(lib, lib + @"\門\木門\慢", "開");
+    Check("還在就直接前往", Go(deep, deep) == (deep, false));
+    Check("資料夾退到最近的上層並保留搜尋字", Go(deep, ViewLocation.InFolder(lib, lib + @"\門", "開"), ViewLocation.InLibrary(lib, "開")).Target.Equals(ViewLocation.InFolder(lib, lib + @"\門", "開")));
+    Check("上層資料夾都不在就退到音效庫", Go(deep, ViewLocation.InLibrary(lib, "開")).Target.Equals(ViewLocation.InLibrary(lib, "開")));
+    Check("音效庫也不在才回到全部音檔", Go(deep).Target.Equals(ViewLocation.All("開")));
+    var sub = ViewLocation.InCollection("c1", lib + @"\門", new[] { "p1", "p2" });
+    Check("類別子資料夾退到類別", Go(sub, ViewLocation.InCollection("c1"), ViewLocation.InCollection("p1")).Target.Equals(ViewLocation.InCollection("c1")));
+    Check("類別被刪退到最近的上層類別", Go(sub, ViewLocation.InCollection("p2"), ViewLocation.CollectionsOverview()).Target.Equals(ViewLocation.InCollection("p2")));
+    Check("上層類別也被刪退到類別總覽", Go(sub, ViewLocation.CollectionsOverview()).Target.Place == ViewPlace.Collections);
+    Check("收藏夾被刪退到收藏", Go(ViewLocation.InFavorites("f1"), ViewLocation.InFavorites()).Target.Equals(ViewLocation.InFavorites()));
+
+    var off = deep.Resolve(_ => PlaceState.Offline);
+    Check("音效庫離線時保留原位置", off.Offline && off.Target.Equals(deep));
+}
+
 Console.WriteLine($"通过 {pass}，失败 {fail}");
 if (fail > 0)
 {

@@ -92,6 +92,7 @@
     <Compile Include="..\..\src\SoundVault.App\Services\UpdateChecker.cs" Link="Services\UpdateChecker.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\Store.cs" Link="Services\Store.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\ViewTab.cs" Link="Services\ViewTab.cs" />
+    <Compile Include="..\..\src\SoundVault.App\Services\ViewLocation.cs" Link="Services\ViewLocation.cs" />
     <Compile Include="..\..\src\SoundVault.App\Services\SyncService.cs" Link="Services\SyncService.cs" />
     
     <!-- 安裝程式：資料夾規則、.NET 下載清單（純邏輯） -->

@@ -440,6 +440,7 @@ public partial class MainWindow : Window
         await RunRenameTestIfRequestedAsync();
 #if DEBUG
         RunTabNavProbe();
+        RunLocationProbe();
         RunGroupProbe();
         RunExcludeProbe();
 #endif

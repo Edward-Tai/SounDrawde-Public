@@ -98,13 +98,18 @@ public partial class MainWindow
     }
 
     /// <summary>無任何分頁時的中央空白提示畫面。</summary>
-    private void ShowNoTabEmptyView()
+    private void ShowNoTabEmptyView() =>
+        ShowBlankView("", "目前无选取任何库", "点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。");
+
+    /// <summary>清空內容區，只留中央提示（沒有分頁，或分頁指向離線的音效庫）。</summary>
+    private void ShowBlankView(string contentTitle, string emptyTitle, string emptyBody)
     {
         InvalidateViewSig();
         ClearSearch();
         HideAiResultBar();
 
         _viewKind = ViewKind.None;
+        _offlineLocation = null;
         _currentFolder = null;
         _currentCollection = null;
         _collectionDir = null;
@@ -121,14 +126,11 @@ public partial class MainWindow
         _anchor = null;
 
         if (CrumbBar is not null) CrumbBar.Children.Clear();
-        if (ContentTitle is not null) ContentTitle.Text = "";
+        if (ContentTitle is not null) ContentTitle.Text = contentTitle;
         if (ContentStat is not null) ContentStat.Text = "";
         ClearSidebarSelection();
         ApplyContentLayout(showFolders: false, showAssets: false);
-        ShowEmptyView(
-            "目前无选取任何库",
-            "点选左侧目录、收藏、类别或 UCS 中的任意项目，即可开启新分页浏览。",
-            "\uE8B7");
+        ShowEmptyView(emptyTitle, emptyBody, "\uE8B7");
         Dispatcher.BeginInvoke(new Action(UpdateContentTabLine), DispatcherPriority.Loaded);
     }
 
@@ -138,57 +140,9 @@ public partial class MainWindow
         if (_activeTab < 0 || _activeTab >= _tabs.Count) return;
 
         var t = _tabs[_activeTab];
-        t.Kind = _viewKind switch
-        {
-            ViewKind.All => "all",
-            ViewKind.Recent => "recent",
-            ViewKind.Favorites => "favorites",
-            ViewKind.Tags or ViewKind.TagDetail => "tags",
-            ViewKind.Collection => "collection",
-            ViewKind.Folder => "folder",
-            ViewKind.Ucs => "ucs",
-            ViewKind.Similar => "similar",
-            _ => "library"
-        };
-
-        t.LibRoot = _viewLibRoot == "*" ? "" : _viewLibRoot;
-        t.FolderPath = _currentFolder?.Path ?? "";
-
-        // 文件夹视图若是"全局作用域"打开的（_viewLibRoot="*"），按路径反推库根，
-        // 否则恢复时 ShowLibrary("") 失败会直接掉到"全部音效"
-        if (t.Kind == "folder" && t.LibRoot.Length == 0 && t.FolderPath.Length > 0)
-            t.LibRoot = LibraryRootOfPath(t.FolderPath);
-
-        if (t.Kind == "similar")
-        {
-            t.SimilarTo = _similarAnchor;
-            t.SimilarPaths = string.Join("|", _similarOrder.Take(300));
-        }
-        else
-        {
-            t.SimilarTo = "";
-            t.SimilarPaths = "";
-        }
-        t.CollectionId = _currentCollection?.Id ?? "";
-        bool searching = IsSearchActive;
-        bool isGlobalSearch = searching && _viewKind == ViewKind.All && _currentFolder is null && _currentCollection is null;
-        if (isGlobalSearch)
-        {
-            t.Kind = "search";
-            t.Query = _activeSearchQuery;
-            t.SearchQuery = _activeSearchQuery;
-            t.Title = ShortLabel(_activeSearchQuery, 24);
-        }
-        else
-        {
-            t.SearchQuery = searching ? _activeSearchQuery : "";
-            if (t.Kind == "ucs")
-                t.Query = _ucsCat.Length == 0 ? "" : (_ucsSubSet ? _ucsCat + "|" + _ucsSub : _ucsCat);
-            else
-                t.Query = "";
-            if (!string.IsNullOrWhiteSpace(ContentTitle?.Text))
-                t.Title = ContentTitle.Text.Trim();
-        }
+        WriteCurrentLocation(t);
+        if (t.Kind == "search") t.Title = ShortLabel(_activeSearchQuery, 24);
+        else if (!string.IsNullOrWhiteSpace(ContentTitle?.Text)) t.Title = ContentTitle.Text.Trim();
         t.SortMode = (int)_sortMode;
         t.SortDesc = _sortDesc;
 
@@ -413,10 +367,10 @@ public partial class MainWindow
         bool prevNavSuppress = _navSuppress;
         _navSuppress = true;
 
-        // 還原此頁簽的搜尋關鍵字（舊版 Kind == "search" 亦相容讀 Query）
-        string tabQuery = !string.IsNullOrWhiteSpace(t.SearchQuery)
-            ? t.SearchQuery.Trim()
-            : (t.Kind == "search" ? (t.Query ?? "").Trim() : "");
+        // 先決定實際要前往哪裡，再動搜尋狀態與畫面
+        var wanted = ViewLocation.FromTab(t);
+        var (loc, offline) = wanted.Resolve(StateOf);
+        string tabQuery = offline ? "" : loc.SearchQuery;
 
         if (tabQuery.Length > 0)
         {
@@ -431,7 +385,7 @@ public partial class MainWindow
             }
             if (SaveSearchPill is not null) SaveSearchPill.Visibility = Visibility.Visible;
             // 全庫搜尋分頁會在下方 LoadSearchView 後直接以 _lastFilterResult 建命中表，避免重掃兩次
-            if (t.Kind != "search") EnsureGlobalSearchHits(tabQuery);
+            if (loc.Place != ViewPlace.All) EnsureGlobalSearchHits(tabQuery);
         }
         else
         {
@@ -448,117 +402,14 @@ public partial class MainWindow
 
         try
         {
-            switch (t.Kind)
+            if (offline) ShowOfflineLocation(loc, t.Title);
+            else LoadLocation(loc, t);
+
+            if (!loc.Equals(wanted))
             {
-                case "all": LoadAllView(); break;
-                case "recent": LoadRecentView(); break;
-                case "played": LoadPlayedView(); break;
-                case "favorites": LoadFavoritesView(); break;
-                case "tags": LoadTagsView(); break;
-                case "ucs":
-                    {
-                        var q = t.Query ?? "";
-                        int bar = q.IndexOf('|');
-                        string cat = bar < 0 ? q : q[..bar];
-                        string? sub = bar < 0 ? null : q[(bar + 1)..];
-                        LoadUcsView(cat, sub);
-                        BuildUcsTree();
-                        break;
-                    }
-                case "collection":
-                    if (FindCollection(t.CollectionId) is { } col) LoadCollectionView(col);
-                    else LoadAllView();
-                    break;
-
-                case "similar":
-                    if (_aiTextTabPayloads.TryGetValue(t.Id, out var aiPayload))
-                    {
-                        RememberAiContext(AiQueryContext.FromText(aiPayload.Query));
-                        ApplyAiTextPayload(aiPayload, recordNav: false);
-                    }
-                    else if (_aiSimilarTabPayloads.TryGetValue(t.Id, out var simPayload))
-                    {
-                        ApplyAiSimilarPayload(simPayload, openInNewTab: false, anchorFallbackRow: null, recordNav: false);
-                    }
-                    else
-                    {
-                        LoadSimilarView(t.SimilarTo,
-                            (t.SimilarPaths ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList(),
-                            string.IsNullOrWhiteSpace(t.Title) ? "相似音效" : t.Title);
-                    }
-                    break;
-
-                case "search":
-                    // 全庫搜尋頁簽：關鍵字已還原並同步左側欄色塊，直接載入全庫搜尋結果
-                    _viewKind = ViewKind.All;
-                    _currentFolder = null;
-                    _currentCollection = null;
-                    _collectionDir = null;
-                    LoadSearchView();
-                    EnsureGlobalSearchHits(tabQuery, _lastFilterResult);
-                    UpdateSearchStat();
-                    ClearSidebarSelection();
-                    if (SaveSearchPill is not null) SaveSearchPill.Visibility = Visibility.Visible;
-                    break;
-
-                case "folder":
-                    {
-                        bool trace = Environment.GetEnvironmentVariable("SV_TABS_LOG") == "1";
-                        bool done = false;
-
-                        if (trace)
-                            Services.Log.Info("页签追踪",
-                                $"恢复文件夹 kind={t.Kind} lib={t.LibRoot} path={t.FolderPath} 存在={Directory.Exists(t.FolderPath)}");
-
-                        // ① 直接解析目標資料夾節點（不清空搜尋條件，支援搜尋限縮分頁還原）
-                        if (!string.IsNullOrEmpty(t.FolderPath))
-                        {
-                            try
-                            {
-                                var resolved = ResolveFolderNodeForPath(t.FolderPath, isFile: false);
-                                if (resolved is not null)
-                                {
-                                    if (resolved.IsLibrary) ShowLibrary(resolved.Path);
-                                    else OpenFolder(resolved, autoExpand: false);
-                                    done = true;
-                                }
-                            }
-                            catch (Exception ex) { Services.Log.Warn("页签追踪", "按路径下钻失败", ex); }
-                        }
-
-                        // ② 退一步用树节点
-                        if (!done && TryFindFolder(t.FolderPath) is { } found)
-                        {
-                            try
-                            {
-                                if (found.IsLibrary) ShowLibrary(found.Path);
-                                else OpenFolder(found, autoExpand: false);
-                                done = true;
-                            }
-                            catch (Exception ex) { Services.Log.Warn("页签追踪", "按节点打开失败", ex); }
-                        }
-
-                        // ③ 再退一步：只回到库根
-                        if (!done && !string.IsNullOrEmpty(t.LibRoot)) { ShowLibrary(t.LibRoot); done = true; }
-                        if (!done) LoadAllView();
-
-                        if (trace)
-                            Services.Log.Info("页签追踪", $"恢复文件夹结果 done={done} 现在 kind={_viewKind} 标题={ContentTitle?.Text}");
-
-                        break;
-                    }
-
-                default:
-                    if (!string.IsNullOrEmpty(t.LibRoot)) ShowLibrary(t.LibRoot);
-                    else LoadAllView();
-                    break;
-            }
-
-            // 自检：说好要显示文件夹，结果不是文件夹 → 说明恢复失败，别让界面停在旧视图上
-            if (t.Kind == "folder" && _viewKind != ViewKind.Folder)
-            {
-                Services.Log.Warn("页签追踪", $"文件夹页签没恢复成功（现在 kind={_viewKind} path={t.FolderPath}），退回全部音效");
-                LoadAllView();
+                // 退到上層後立刻更新分頁，否則下次切回來又要重找一次
+                if (_activeTab >= 0 && _activeTab < _tabs.Count && ReferenceEquals(_tabs[_activeTab], t)) SyncActiveTabFromView();
+                ShowToast("原本的位置已不存在，已回到上一层");
             }
 
             if (!remember) return;
@@ -580,6 +431,79 @@ public partial class MainWindow
         {
             _navSuppress = prevNavSuppress;
             RefreshNavButtons();
+        }
+    }
+
+    /// <summary>載入某個檢視位置的內容；搜尋狀態須先設好。<paramref name="t"/> 只用來取 AI 結果。</summary>
+    private void LoadLocation(ViewLocation loc, ViewTab t)
+    {
+        switch (loc.Place)
+        {
+            case ViewPlace.Library:
+                ShowLibrary(loc.LibRoot);
+                break;
+
+            case ViewPlace.Folder when ExactFolderNode(loc.FolderPath) is { } folder:
+                if (folder.IsLibrary) ShowLibrary(folder.Path);
+                else OpenFolder(folder, autoExpand: false);
+                break;
+
+            case ViewPlace.Collections:
+                ShowGroupsLanding();
+                break;
+
+            case ViewPlace.Collection when FindCollection(loc.CollectionId) is { } col:
+                LoadCollectionView(col, loc.FolderPath.Length == 0 ? null : loc.FolderPath);
+                break;
+
+            case ViewPlace.Favorites when FindFavFolder(loc.FavFolderId) is { } fav:
+                _currentFavFolder = fav;
+                LoadFavoritesView(fav.Paths, fav.Name, fav.Folders);
+                break;
+
+            case ViewPlace.Favorites:
+                LoadFavoritesView();
+                break;
+
+            case ViewPlace.Ucs:
+                LoadUcsView(loc.UcsCat, loc.UcsSub);
+                BuildUcsTree();
+                break;
+
+            case ViewPlace.AiText or ViewPlace.AiSimilar:
+                if (_aiTextTabPayloads.TryGetValue(t.Id, out var aiPayload))
+                {
+                    RememberAiContext(AiQueryContext.FromText(aiPayload.Query));
+                    ApplyAiTextPayload(aiPayload, recordNav: false);
+                }
+                else if (_aiSimilarTabPayloads.TryGetValue(t.Id, out var simPayload))
+                {
+                    ApplyAiSimilarPayload(simPayload, openInNewTab: false, anchorFallbackRow: null, recordNav: false);
+                }
+                else
+                {
+                    LoadSavedAiView(loc,
+                        (t.SimilarPaths ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries).ToList(),
+                        string.IsNullOrWhiteSpace(t.Title) ? "相似音效" : t.Title);
+                }
+                break;
+
+            case ViewPlace.All when loc.SearchQuery.Length > 0:
+                // 全庫搜尋頁簽：關鍵字已還原並同步左側欄色塊，直接載入全庫搜尋結果
+                _viewKind = ViewKind.All;
+                _currentFolder = null;
+                _currentCollection = null;
+                _collectionDir = null;
+                LoadSearchView();
+                EnsureGlobalSearchHits(loc.SearchQuery, _lastFilterResult);
+                UpdateSearchStat();
+                ClearSidebarSelection();
+                if (SaveSearchPill is not null) SaveSearchPill.Visibility = Visibility.Visible;
+                break;
+
+            default:
+                LoadAllView();
+                break;
         }
     }
 
@@ -620,12 +544,7 @@ public partial class MainWindow
             // v1.0.4：标题和地址必须同时写，否则会出现"标题是 A、内容是 B"（导入库时最明显）
             var snap = SnapshotView();
 
-            _tabs[_activeTab].Kind = snap.Kind;
-            _tabs[_activeTab].LibRoot = snap.LibRoot;
-            _tabs[_activeTab].FolderPath = snap.FolderPath;
-            _tabs[_activeTab].CollectionId = snap.CollectionId;
-            _tabs[_activeTab].Query = snap.Query;
-            _tabs[_activeTab].SearchQuery = snap.SearchQuery;
+            WriteCurrentLocation(_tabs[_activeTab]);
             _tabs[_activeTab].Title = snap.Title;
 
             if (!string.IsNullOrWhiteSpace(snap.Title) && _tabRows[_activeTab].Title != snap.Title)

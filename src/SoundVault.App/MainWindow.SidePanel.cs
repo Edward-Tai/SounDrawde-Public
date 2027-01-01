@@ -179,6 +179,7 @@ public partial class MainWindow
     {
         "ucs" => _viewKind == ViewKind.Ucs,
         "groups" => _viewKind == ViewKind.Groups,
+        "nav" when _viewKind == ViewKind.None => _offlineLocation is not null,   // 離線音效庫的說明也算目錄的內容
         "fav" => _viewKind is ViewKind.Favorites or ViewKind.Folder or ViewKind.Library,
         _ => _viewKind is ViewKind.Library or ViewKind.All or ViewKind.Recent
              or ViewKind.Folder or ViewKind.Tags or ViewKind.TagDetail or ViewKind.Collection
@@ -221,21 +222,10 @@ public partial class MainWindow
     /// <summary>把"此刻中间显示的东西"拍成一份可恢复的地址。</summary>
     private ViewTab SnapshotView()
     {
-        var kind = _viewKind switch
-        {
-            ViewKind.All => "all",
-            ViewKind.Recent => "recent",
-            ViewKind.Favorites => "favorites",
-            ViewKind.Tags or ViewKind.TagDetail => "tags",
-            ViewKind.Collection => "collection",
-            ViewKind.Folder => "folder",
-            ViewKind.Ucs => "ucs",
-            ViewKind.Similar => "similar",
-            _ => "library"
-        };
-
+        var snap = new ViewTab();
+        WriteCurrentLocation(snap);
+        bool isGlobalSearch = snap.Kind == "search";
         bool searching = IsSearchActive;
-        bool isGlobalSearch = searching && _viewKind == ViewKind.All && _currentFolder is null && _currentCollection is null;
 
         // 标题从**状态**推，不看 ContentTitle —— 它切库时慢一拍，会写出上一个库的名字
         string title;
@@ -247,6 +237,7 @@ public partial class MainWindow
         {
             string scopeTitle = _viewKind switch
             {
+                ViewKind.None => "",
                 ViewKind.Folder when _currentFolder is not null => _currentFolder.Name,
                 ViewKind.Collection when _currentCollection is not null => _currentCollection.Name,
                 ViewKind.All => Lang.T("全部音档"),
@@ -261,19 +252,10 @@ public partial class MainWindow
             title = searching ? $"{ShortLabel(scopeTitle, 14)} · {ShortLabel(_activeSearchQuery, 12)}" : scopeTitle;
         }
 
-        return new ViewTab
-        {
-            Title = title,
-            Kind = isGlobalSearch ? "search" : kind,
-            LibRoot = _viewLibRoot == "*" ? "" : _viewLibRoot,
-            FolderPath = _currentFolder?.Path ?? "",
-            CollectionId = _currentCollection?.Id ?? "",
-            Query = isGlobalSearch ? _activeSearchQuery
-                    : (_viewKind == ViewKind.Ucs ? (_ucsCat.Length == 0 ? "" : (_ucsSubSet ? _ucsCat + "|" + _ucsSub : _ucsCat)) : ""),
-            SearchQuery = searching ? _activeSearchQuery : "",
-            SortMode = (int)_sortMode,
-            SortDesc = _sortDesc
-        };
+        snap.Title = title;
+        snap.SortMode = (int)_sortMode;
+        snap.SortDesc = _sortDesc;
+        return snap;
     }
 
     /// <summary>库在侧栏显示的名字（改过名就用改过的）。</summary>

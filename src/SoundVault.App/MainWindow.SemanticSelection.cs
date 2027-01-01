@@ -70,6 +70,7 @@ public partial class MainWindow
             var payload = new AiSimilarNavPayload
             {
                 NavKey = BuildAiSimilarNavKey("selection", filePath, startSec, endSec),
+                Settings = AiSimilarSettings(),
                 AnchorPath = filePath,
                 AnchorStartSec = startSec,
                 AnchorEndSec = endSec,

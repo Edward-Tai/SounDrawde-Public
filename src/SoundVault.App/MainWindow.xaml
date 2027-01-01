@@ -2113,7 +2113,7 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ContentTitle" Text="音效" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold"
+                        <TextBlock x:Name="ContentTitle" Text="音效" services:Lang.Skip="True" FontSize="{DynamicResource FontSection}" FontWeight="SemiBold"
                                    MaxWidth="320" TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                    Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Bottom"/>
